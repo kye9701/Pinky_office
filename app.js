@@ -725,6 +725,226 @@
     }
   }
 
+  /* ---------- 첨부: 사진 압축 · 문서 읽기 ---------- */
+  var ATTACH_MAX_ITEMS = 4;                 // 한 번에 붙일 수 있는 개수
+  var ATTACH_TEXT_MAX = 12000;              // 문서는 앞 12,000자까지 AI에게 전달
+  var ATTACH_IMAGE_SIDE = 1024;             // 긴 변 기준 최대 1024px
+  var ATTACH_IMAGE_QUALITY = 0.78;
+  var ATTACH_IMAGE_BYTES = 150 * 1024;      // 사진 1장 목표 용량(Apps Script 저장소 보호)
+  var ATTACH_TEXT_EXT = /\.(txt|md|markdown|csv|tsv|json|log|html?|css|js|ts|tsx|xml|ya?ml|ini|conf|sh|py|java|c|cpp|sql)$/i;
+  var pendingAtts = [];                     // 보낼 때까지 들고 있는 첨부
+
+  function fmtBytes(n) {
+    n = Number(n) || 0;
+    if (n < 1024) return n + 'B';
+    if (n < 1024 * 1024) return Math.round(n / 1024) + 'KB';
+    return (n / (1024 * 1024)).toFixed(1) + 'MB';
+  }
+
+  function dataUrlBytes(url) {
+    var s = String(url || '');
+    var i = s.indexOf(',');
+    if (i < 0) return 0;
+    return Math.floor((s.length - i - 1) * 3 / 4);
+  }
+
+  function readAsDataUrl(file) {
+    return new Promise(function (resolve, reject) {
+      var fr = new FileReader();
+      fr.onload = function () { resolve(String(fr.result || '')); };
+      fr.onerror = function () { reject(new Error('파일을 읽지 못했어요.')); };
+      fr.readAsDataURL(file);
+    });
+  }
+
+  function readAsText(file) {
+    return new Promise(function (resolve, reject) {
+      var fr = new FileReader();
+      fr.onload = function () { resolve(String(fr.result || '')); };
+      fr.onerror = function () { reject(new Error('파일을 읽지 못했어요.')); };
+      fr.readAsText(file);
+    });
+  }
+
+  /* 브라우저에서 canvas로 최대 1024px · JPEG(0.78)로 줄이고, 150KB를 넘으면 화질·크기를 더 낮춥니다. */
+  function compressImage(file) {
+    return readAsDataUrl(file).then(function (src) {
+      return new Promise(function (resolve, reject) {
+        var img = new Image();
+        img.onload = function () {
+          try {
+            var w = img.naturalWidth || img.width || 0;
+            var h = img.naturalHeight || img.height || 0;
+            if (!w || !h) { reject(new Error('사진 크기를 알 수 없어요.')); return; }
+            var scale = Math.min(1, ATTACH_IMAGE_SIDE / Math.max(w, h));
+            var qualities = [ATTACH_IMAGE_QUALITY, 0.62, 0.5, 0.4];
+            var out = null;
+            for (var pass = 0; pass < 7; pass++) {
+              var cw = Math.max(1, Math.round(w * scale));
+              var ch = Math.max(1, Math.round(h * scale));
+              var canvas = document.createElement('canvas');
+              canvas.width = cw;
+              canvas.height = ch;
+              var ctx = canvas.getContext('2d');
+              /* 투명 PNG는 검게 나오지 않게 흰 바탕을 깔고 JPEG로 굽습니다. */
+              ctx.fillStyle = '#ffffff';
+              ctx.fillRect(0, 0, cw, ch);
+              ctx.drawImage(img, 0, 0, cw, ch);
+              var url = canvas.toDataURL('image/jpeg', qualities[pass % qualities.length]);
+              out = { dataUrl: url, w: cw, h: ch, bytes: dataUrlBytes(url) };
+              if (out.bytes <= ATTACH_IMAGE_BYTES) break;
+              if (pass % qualities.length === qualities.length - 1) scale *= 0.72;
+            }
+            resolve(out);
+          } catch (err) {
+            reject(err);
+          }
+        };
+        img.onerror = function () { reject(new Error('사진을 열지 못했어요.')); };
+        img.src = src;
+      });
+    });
+  }
+
+  function addAttachmentFiles(fileList) {
+    var files = Array.prototype.slice.call(fileList || []);
+    if (!files.length) return;
+    var room = ATTACH_MAX_ITEMS - pendingAtts.length;
+    if (room <= 0) { toast('첨부는 한 번에 ' + ATTACH_MAX_ITEMS + '개까지 붙일 수 있어요.'); return; }
+    if (files.length > room) {
+      toast('첨부는 ' + ATTACH_MAX_ITEMS + '개까지라 앞에서 ' + room + '개만 담았어요.');
+      files = files.slice(0, room);
+    }
+    var jobs = files.map(function (file) {
+      var name = file.name || '';
+      var isImage = /^image\//i.test(file.type || '') || /\.(png|jpe?g|gif|webp|heic|heif|bmp|avif)$/i.test(name);
+      if (isImage) {
+        return compressImage(file).then(function (img) {
+          pendingAtts.push({
+            id: uid('att'), kind: 'image', name: name || '사진.jpg', mime: 'image/jpeg',
+            dataUrl: img.dataUrl, w: img.w, h: img.h, size: img.bytes
+          });
+        }).catch(function () { toast(name + ' 사진을 첨부하지 못했어요.'); });
+      }
+      var isText = ATTACH_TEXT_EXT.test(name) || /^text\//i.test(file.type || '') || /json|csv|javascript|xml/i.test(file.type || '');
+      if (isText) {
+        return readAsText(file).then(function (raw) {
+          var text = String(raw || '');
+          var truncated = text.length > ATTACH_TEXT_MAX;
+          if (truncated) text = text.slice(0, ATTACH_TEXT_MAX);
+          pendingAtts.push({
+            id: uid('att'), kind: 'file', name: name || '문서.txt', mime: file.type || 'text/plain',
+            chars: text.length, truncated: truncated, size: file.size, text: text
+          });
+        }).catch(function () { toast(name + ' 파일을 읽지 못했어요.'); });
+      }
+      return Promise.resolve().then(function () {
+        pendingAtts.push({ id: uid('att'), kind: 'other', name: name || '파일', mime: file.type || '', size: file.size });
+        toast(name + ' 파일은 이름만 전달돼요. 내용은 사진·텍스트만 읽어요.');
+      });
+    });
+    Promise.all(jobs).then(renderAttachStrip);
+  }
+
+  function renderAttachStrip() {
+    var strip = $('attachStrip');
+    if (!strip) return;
+    strip.hidden = !pendingAtts.length;
+    strip.innerHTML = pendingAtts.map(function (a) {
+      var thumb = (a.kind === 'image' && a.dataUrl)
+        ? '<img class="at-thumb" src="' + esc(a.dataUrl) + '" alt="" />'
+        : '<span class="at-ico" aria-hidden="true">' + (a.kind === 'file' ? '📄' : '📎') + '</span>';
+      var meta = a.kind === 'image'
+        ? (a.w ? a.w + '×' + a.h + ' · ' : '') + fmtBytes(a.size)
+        : (a.kind === 'file'
+          ? ((a.chars ? a.chars.toLocaleString('ko-KR') + '자' : fmtBytes(a.size)) + (a.truncated ? ' · 앞 12,000자만' : ''))
+          : fmtBytes(a.size));
+      return '<div class="at-item' + (a.kind === 'image' ? ' is-image' : '') + '" data-att="' + esc(a.id) + '">'
+        + thumb
+        + '<span class="at-body"><b class="at-name">' + esc(a.name) + '</b><span class="at-meta">' + esc(meta) + '</span></span>'
+        + '<button type="button" class="at-x" data-att-remove="' + esc(a.id) + '" aria-label="첨부 삭제">✕</button>'
+        + '</div>';
+    }).join('');
+    var btn = $('attachBtn');
+    if (btn) {
+      btn.classList.toggle('has-att', pendingAtts.length > 0);
+      btn.textContent = pendingAtts.length ? '📎' + pendingAtts.length : '＋';
+    }
+  }
+
+  function removeAttachment(id) {
+    pendingAtts = pendingAtts.filter(function (a) { return a.id !== id; });
+    renderAttachStrip();
+  }
+
+  /* 보낼 첨부를 메시지에 실을 모양으로 정리 — 이미지는 imageDataUrl, 문서는 본문에 [첨부파일: 이름]으로 붙입니다. */
+  function packAttachments() {
+    var attachments = [];
+    var blocks = [];
+    var firstImage = '';
+    pendingAtts.forEach(function (a) {
+      if (a.kind === 'image') {
+        attachments.push({ kind: 'image', name: a.name, mime: a.mime || 'image/jpeg', dataUrl: a.dataUrl, w: a.w, h: a.h, size: a.size });
+        if (!firstImage) firstImage = a.dataUrl;
+      } else if (a.kind === 'file') {
+        attachments.push({ kind: 'file', name: a.name, mime: a.mime, chars: a.chars, truncated: !!a.truncated, size: a.size });
+        blocks.push('[첨부파일: ' + a.name + ']\n' + a.text
+          + (a.truncated ? '\n…(앞 ' + ATTACH_TEXT_MAX.toLocaleString('ko-KR') + '자까지 읽었어요)' : ''));
+      } else {
+        attachments.push({ kind: 'other', name: a.name, mime: a.mime, size: a.size });
+        blocks.push('[첨부: ' + a.name + ' · ' + fmtBytes(a.size) + ' · 내용은 읽지 못했어요(이름만 전달)]');
+      }
+    });
+    return { attachments: attachments, imageDataUrl: firstImage, extraText: blocks.join('\n\n') };
+  }
+
+  function clearAttachments() {
+    pendingAtts = [];
+    renderAttachStrip();
+    if ($('attachInput')) { try { $('attachInput').value = ''; } catch (err) { /* 무시 */ } }
+  }
+
+  function attachSummaryText(msg) {
+    var list = (msg && Array.isArray(msg.attachments)) ? msg.attachments : [];
+    var images = 0, files = 0;
+    list.forEach(function (a) { if (a.kind === 'image') images++; else files++; });
+    var parts = [];
+    if (images) parts.push('사진 ' + images + '장');
+    if (files) parts.push('파일 ' + files + '개');
+    return parts.join(' · ');
+  }
+
+  /* 말풍선 안의 첨부 그림·파일 칩 */
+  function bubbleAttachHtml(msg) {
+    if (!msg) return '';
+    var list = Array.isArray(msg.attachments) ? msg.attachments : [];
+    var html = '';
+    list.forEach(function (a) {
+      if (!a || typeof a !== 'object') return;
+      if (a.kind === 'image') {
+        if (a.dataUrl) {
+          html += '<img class="b-img" src="' + esc(a.dataUrl) + '" alt="' + esc(a.name || '사진') + '" loading="lazy" />';
+        } else {
+          html += '<span class="b-file">🖼 ' + esc(a.name || '사진') + ' · 저장 용량으로 그림은 내려갔어요</span>';
+        }
+      } else {
+        html += '<span class="b-file">' + (a.kind === 'file' ? '📄 ' : '📎 ') + esc(a.name || '파일')
+          + (a.chars ? ' · ' + Number(a.chars).toLocaleString('ko-KR') + '자' : '')
+          + (a.truncated ? ' (일부)' : '') + '</span>';
+      }
+    });
+    if (!html && msg.imageDataUrl) {
+      html += '<img class="b-img" src="' + esc(msg.imageDataUrl) + '" alt="사진" loading="lazy" />';
+    }
+    return html ? '<div class="b-atts">' + html + '</div>' : '';
+  }
+
+  function bubbleInner(msg) {
+    var atts = bubbleAttachHtml(msg);
+    var text = msg && msg.text ? '<div class="b-text">' + esc(msg.text) + '</div>' : '';
+    return atts + text;
+  }
+
   /* ---------- 연결 문구(프롬프트) ---------- */
   /* 팀원별 '이 역할에서 지킬 것' 한 줄 — 저장 데이터에는 넣지 않고 연결 문구에만 붙입니다. */
   var PROMPT_TIPS = {
@@ -1299,7 +1519,7 @@
     if (chief) {
       return '<div class="bubble-row is-chief">'
         + '<div class="b-main">'
-        + '<div class="bubble b-me">' + esc(msg.text) + '</div>'
+        + '<div class="bubble b-me">' + bubbleInner(msg) + '</div>'
         + '<div class="b-time">' + esc(fmtChatTime(msg.at)) + '</div>'
         + '</div>'
         + '<div class="b-ava is-me" aria-hidden="true">예</div>'
@@ -1312,7 +1532,7 @@
       + '<div class="b-ava' + (onLeaveId(authorId) ? ' is-away' : '') + '" style="--ring:' + ringOf(authorId) + '" aria-hidden="true">' + esc(memberEmoji(authorId)) + '</div>'
       + '<div class="b-main">'
       + '<div class="b-who"><span class="b-name">' + esc(memberName(authorId)) + '</span>' + leaveChip + src + '</div>'
-      + '<div class="bubble b-ai">' + esc(msg.text) + '</div>'
+      + '<div class="bubble b-ai">' + bubbleInner(msg) + '</div>'
       + '<div class="b-time">' + esc(fmtChatTime(msg.at)) + '</div>'
       + '</div>'
       + '</div>';
@@ -1377,7 +1597,9 @@
     if (!list) return;
     list.innerHTML = threads.length ? threads.map(function (t) {
       var last = t.messages && t.messages.length ? t.messages[t.messages.length - 1] : null;
-      var preview = last ? (last.from === 'chief' ? '대장: ' : memberName(msgAuthorId(t, last)) + ': ') + last.text : '내용 없음';
+      var lastText = last ? String(last.text || '').replace(/\[첨부파일:[^\]]*\][\s\S]*/, '[첨부파일]').trim() : '';
+      if (last && !lastText) lastText = attachSummaryText(last) ? '📎 ' + attachSummaryText(last) : '';
+      var preview = last ? (last.from === 'chief' ? '대장: ' : memberName(msgAuthorId(t, last)) + ': ') + lastText : '내용 없음';
       return ''
         + '<button type="button" class="thread-item" data-thread="' + esc(t.id) + '">'
         + '  <span class="ti-avatar" style="--ring:' + ringOf(t.memberId) + '" aria-hidden="true">' + esc(memberEmoji(t.memberId)) + '</span>'
@@ -1577,7 +1799,7 @@
   }
 
   /* ---------- 동작: 회의실 ---------- */
-  function createThread(memberId, title, body, status) {
+  function createThread(memberId, title, body, status, extra) {
     var now = new Date().toISOString();
     var target = memberById(memberId);
     var thread = {
@@ -1590,8 +1812,13 @@
       demo: false,
       messages: []
     };
-    if (body) {
-      thread.messages.push({ id: uid('m'), from: 'chief', text: body, at: now });
+    if (body || (extra && extra.attachments && extra.attachments.length)) {
+      var msg = { id: uid('m'), from: 'chief', text: body || '', at: now };
+      if (extra && extra.attachments && extra.attachments.length) {
+        msg.attachments = extra.attachments;
+        if (extra.imageDataUrl) msg.imageDataUrl = extra.imageDataUrl;
+      }
+      thread.messages.push(msg);
     }
     state.threads.push(thread);
     save();
@@ -1637,7 +1864,7 @@
       if (isChief) {
         return '<div class="msg msg-chief">'
           + '  <div class="msg-col">'
-          + '    <div class="msg-bubble">' + esc(msg.text) + '</div>'
+          + '    <div class="msg-bubble">' + bubbleInner(msg) + '</div>'
           + '    <span class="msg-meta">' + esc(fmtChatTime(msg.at) + (via ? ' · ' + via : '')) + '</span>'
           + '  </div>'
           + '</div>';
@@ -1648,7 +1875,7 @@
         + '  <span class="msg-ava" style="--ring:' + ringOf(authorId) + '" aria-hidden="true">' + esc(memberEmoji(authorId)) + '</span>'
         + '  <div class="msg-col">'
         + '    <span class="msg-who">' + esc(memberName(authorId)) + (via ? ' <span class="src-badge' + (isGroq ? ' is-groq' : '') + '">' + esc(via) + '</span>' : '') + '</span>'
-        + '    <div class="msg-bubble">' + esc(msg.text) + '</div>'
+        + '    <div class="msg-bubble">' + bubbleInner(msg) + '</div>'
         + '    <span class="msg-meta">' + esc(fmtChatTime(msg.at)) + '</span>'
         + '  </div>'
         + '</div>';
@@ -1967,6 +2194,35 @@
       });
     }
     if ($('composeTo')) $('composeTo').addEventListener('change', renderComposeTarget);
+
+    // 입력바: 사진·파일 첨부
+    if ($('attachBtn') && $('attachInput')) {
+      $('attachBtn').addEventListener('click', function (e) {
+        e.preventDefault();
+        $('attachInput').click();
+      });
+      $('attachInput').addEventListener('change', function () {
+        addAttachmentFiles(this.files);
+        try { this.value = ''; } catch (err) { /* 같은 파일을 다시 고를 수 있게 */ }
+      });
+    }
+    if ($('attachStrip')) {
+      $('attachStrip').addEventListener('click', function (e) {
+        var x = e.target.closest('[data-att-remove]');
+        if (x) removeAttachment(x.getAttribute('data-att-remove'));
+      });
+    }
+    // 사진을 입력창 위로 끌어다 놔도 첨부됩니다.
+    if ($('composeForm')) {
+      $('composeForm').addEventListener('dragover', function (e) {
+        if (e.dataTransfer && Array.prototype.indexOf.call(e.dataTransfer.types || [], 'Files') > -1) e.preventDefault();
+      });
+      $('composeForm').addEventListener('drop', function (e) {
+        if (!e.dataTransfer || !e.dataTransfer.files || !e.dataTransfer.files.length) return;
+        e.preventDefault();
+        addAttachmentFiles(e.dataTransfer.files);
+      });
+    }
     if ($('replyTargetClear')) {
       $('replyTargetClear').addEventListener('click', function () {
         ui.replyTarget = null;
@@ -2013,9 +2269,14 @@
       var body = $('composeBody').value.trim();
       var title = $('composeTitle').value.trim();
       var status = $('composeStatus').value;
+      var pack = packAttachments();
+      var hasAtts = pack.attachments.length > 0;
       if (!memberId) { toast('담당을 먼저 골라 주세요.'); return; }
-      if (!body && !title) { toast('메시지를 적어 주세요.'); return; }
-      if (!title) title = makeTitle(body);
+      if (!body && !title && !hasAtts) { toast('메시지나 사진·파일을 넣어 주세요.'); return; }
+      if (!title) title = makeTitle(body || (hasAtts ? pack.attachments[0].name : ''));
+      /* 문서 내용은 [첨부파일: 이름] + 본문으로 붙여 AI가 바로 읽게 합니다. */
+      var fullBody = [body, pack.extraText].filter(function (v) { return !!v; }).join('\n\n');
+      if (!fullBody && hasAtts) fullBody = pack.imageDataUrl ? '사진을 첨부했어요. 사진 내용을 확인해줘.' : '파일을 첨부했어요.';
 
       // "@이름"으로 시작하면 그 팀원을 담당으로 바꿉니다.
       var mention = (body || '').match(/^@([^\s]+)/);
@@ -2034,7 +2295,12 @@
       var now = new Date().toISOString();
       if (target) {
         target.messages = target.messages || [];
-        target.messages.push({ id: uid('m'), from: 'chief', text: body || title, at: now });
+        var replyMsg = { id: uid('m'), from: 'chief', text: fullBody || title, at: now };
+        if (hasAtts) {
+          replyMsg.attachments = pack.attachments;
+          if (pack.imageDataUrl) replyMsg.imageDataUrl = pack.imageDataUrl;
+        }
+        target.messages.push(replyMsg);
         target.updatedAt = now;
         if (status !== '대기') target.status = status;
         save();
@@ -2043,12 +2309,13 @@
         toast(memberName(target.memberId) + '에게 이어서 보냈어요.');
         if (onLeaveId(target.memberId)) toast(memberName(target.memberId) + '은(는) 지금 휴직 중이에요. 복직하면 그때 답할 수 있어요 💤');
       } else {
-        var created = createThread(memberId, title, body, status);
+        var created = createThread(memberId, title, fullBody || title, status, { attachments: pack.attachments, imageDataUrl: pack.imageDataUrl });
         renderAll();
         scrollChatEnd();
         toast(memberName(memberId) + '에게 지시를 보냈어요.');
         if (onLeaveId(memberId)) toast(memberName(memberId) + '은(는) 지금 휴직 중이에요. 복직하면 그때 답할 수 있어요 💤');
       }
+      clearAttachments();
       $('composeTitle').value = '';
       $('composeBody').value = '';
       $('composeStatus').value = '대기';
