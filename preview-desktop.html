@@ -1,0 +1,20 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>데스크톱 미리보기</title>
+<style>
+  html, body { margin: 0; background: #0b0a0d; }
+  .frame { width: 1200px; height: 900px; margin: 0 auto; border: 0; display: block; background: #120d16; }
+</style>
+</head>
+<body>
+<iframe class="frame" id="f" title="핑키오피스 데스크톱 미리보기"></iframe>
+<script>
+  setTimeout(function () {
+    document.getElementById('f').src = './index.html?preview=desktop&t=' + Date.now();
+  }, 2600);
+</script>
+</body>
+</html>
