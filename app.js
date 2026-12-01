@@ -270,7 +270,7 @@
 
   /* ---------- 상태 ---------- */
   var state = loadState();
-  var ui = { view: 'meeting', statusFilter: '전체', ownerFilter: null, threadId: null, seatId: null, replyTarget: null, officeOpen: true };
+  var ui = { view: 'meeting', statusFilter: '전체', ownerFilter: null, threadId: null, seatId: null, replyTarget: null, officeOpen: true, outputsOpen: false, quickId: null };
 
   /* 실시간 DB(Google Apps Script) 연결 상태 */
   var API_POLL_MS = 15000;
@@ -1120,181 +1120,223 @@
     return RINGS[i % RINGS.length];
   }
 
-  /* ---------- 미니 사람 캐릭터 (인라인 SVG) ----------
-     팀원마다 머리 모양·머리색·옷 색·표정이 다릅니다. 대장은 왕관을 씁니다. */
-  var PERSON_LOOKS = {
-    yeeun: { skin: '#f4cfae', hair: '#3a2620', style: 'long', shirt: '#f0b23c', pants: '#6b4a2a', expr: 'smile' },
-    pinky: { skin: '#f8d8c0', hair: '#ff9ec4', style: 'bob', shirt: '#ff6f93', pants: '#8e3c5c', expr: 'grin' },
-    gpt: { skin: '#e8bd9a', hair: '#2b2b2b', style: 'short', shirt: '#10a37f', pants: '#2f3c39', expr: 'smile' },
-    claude: { skin: '#f2c9a8', hair: '#6b4a33', style: 'side', shirt: '#d97757', pants: '#3a2f2a', expr: 'calm' },
-    gemini: { skin: '#eec3a2', hair: '#3b3a55', style: 'curly', shirt: '#5b8cff', pants: '#2d3350', expr: 'smile' },
-    cue: { skin: '#f6d3b7', hair: '#2f2b3a', style: 'bob', shirt: '#7d6bff', pants: '#2c2842', expr: 'calm' },
-    keyring: { skin: '#e0b090', hair: '#8b5e3c', style: 'pony', shirt: '#ffb26b', pants: '#5b4632', expr: 'grin' },
-    vooy: { skin: '#f8dcc6', hair: '#2f4f4a', style: 'long', shirt: '#5fd8b6', pants: '#2b4a44', expr: 'wink' },
-    manus: { skin: '#e8bd9a', hair: '#1f1f24', style: 'short', shirt: '#68788c', pants: '#2b313a', expr: 'calm' },
-    muse: { skin: '#f4cfae', hair: '#6d4a8f', style: 'long', shirt: '#c79bff', pants: '#4a3466', expr: 'smile' },
-    hark: { skin: '#f6d3b7', hair: '#4a3a2a', style: 'spiky', shirt: '#ffd166', pants: '#6a5223', expr: 'grin' },
-    instinct: { skin: '#eec3a2', hair: '#2b3b46', style: 'short', shirt: '#6ee7d7', pants: '#2b4a52', expr: 'wink' },
-    groq: { skin: '#f2c9a8', hair: '#2a1f18', style: 'spiky', shirt: '#ff7043', pants: '#5a2a18', expr: 'grin' }
-  };
-  var FALLBACK_LOOKS = [
-    { skin: '#f6d3b7', hair: '#3f2d24', style: 'bob', shirt: '#8fb8ff', pants: '#3a4152', expr: 'smile' },
-    { skin: '#eec3a2', hair: '#2c2a30', style: 'bun', shirt: '#ffb26b', pants: '#5b4632', expr: 'grin' },
-    { skin: '#f8dcc6', hair: '#6b4a33', style: 'short', shirt: '#7ee0c0', pants: '#2f4a44', expr: 'calm' },
-    { skin: '#e0b090', hair: '#1f1f24', style: 'pony', shirt: '#c79bff', pants: '#4a3466', expr: 'wink' },
-    { skin: '#f4cfae', hair: '#4b3a55', style: 'spiky', shirt: '#ffd166', pants: '#6a5223', expr: 'smile' },
-    { skin: '#e8bd9a', hair: '#3a2620', style: 'curly', shirt: '#ff9bd2', pants: '#7a3c5a', expr: 'grin' }
+  /* ---------- 쿼카 캐릭터 (3D 미니어처) ----------
+     배경 그림(quokka-office.webp, 1:1) 위에 책상 네 자리와 대장 자리를 % 좌표로 얹습니다.
+     팀원 아바타는 3D 쿼카 얼굴로 통일하고, 사람 그림은 더 이상 쓰지 않습니다. */
+  var QUOKKA_DESKS = [
+    { zone: 'tl', x: 27.5, y: 44.0, bx: 27.0, by: 26.5, face: 'pinky' },
+    { zone: 'tr', x: 72.0, y: 41.5, bx: 73.0, by: 25.0, face: 'gpt' },
+    { zone: 'bl', x: 21.5, y: 64.0, bx: 27.0, by: 47.5, face: 'claude' },
+    { zone: 'br', x: 77.5, y: 63.0, bx: 73.0, by: 47.0, face: 'gemini' }
   ];
+  /* 가운데 회의 테이블 = 대장 자리 */
+  var CHIEF_SEAT = { x: 61.0, y: 60.5 };
+  var QUOKKA_FACE_IDS = ['pinky', 'gpt', 'claude', 'gemini'];
 
-  function lookOf(m) {
-    if (m && PERSON_LOOKS[m.id]) return PERSON_LOOKS[m.id];
-    var s = String((m && (m.id || m.name)) || 'pinky');
+  function quokkaFace(id, isChief) {
+    if (isChief) return 'quokka/chief.webp';
+    if (QUOKKA_FACE_IDS.indexOf(id) > -1) return 'quokka/' + id + '.webp';
+    var s = String(id || 'pinky');
     var h = 0;
     for (var i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) % 9973;
-    return FALLBACK_LOOKS[h % FALLBACK_LOOKS.length];
+    return 'quokka/' + QUOKKA_FACE_IDS[h % QUOKKA_FACE_IDS.length] + '.webp';
   }
 
-  function personSvg(m) {
-    var L = lookOf(m);
-    var hair = L.hair, style = L.style, shirt = L.shirt, pants = L.pants;
-    var back = '';
-    if (style === 'long') {
-      back = '<rect x="7.3" y="9.2" width="13.4" height="12.6" rx="5.6" fill="' + hair + '"/>';
-    } else if (style === 'bob') {
-      back = '<rect x="7.6" y="9.4" width="12.8" height="9.4" rx="4.5" fill="' + hair + '"/>';
-    } else if (style === 'pony') {
-      back = '<circle cx="21.6" cy="14.6" r="2.7" fill="' + hair + '"/>'
-        + '<rect x="18.8" y="9.8" width="4.4" height="4.4" rx="2.2" fill="' + hair + '"/>';
-    } else if (style === 'bun') {
-      back = '<circle cx="14" cy="5.2" r="2.4" fill="' + hair + '"/>';
-    } else if (style === 'curly') {
-      back = '<circle cx="9.2" cy="9.6" r="2.6" fill="' + hair + '"/>'
-        + '<circle cx="14" cy="7.7" r="2.8" fill="' + hair + '"/>'
-        + '<circle cx="18.8" cy="9.6" r="2.6" fill="' + hair + '"/>';
-    }
-    var fringe = '';
-    if (style === 'side') {
-      fringe = '<path d="M8.1 12.6C9.2 9.6 11.4 8 14 8c2.2 0 4 0.9 5.2 2.4-2.6 1.2-6.8 1.4-9.8 0.2z" fill="' + hair + '"/>';
-    } else if (style === 'spiky') {
-      fringe = '<path d="M8.2 10.4 9.5 6.4 11.4 8.8 13.1 5.2 14.9 8.6 16.8 5.8 18.4 8.4 19.8 10.4z" fill="' + hair + '"/>';
-    }
-    var eyes;
-    if (L.expr === 'wink') {
-      eyes = '<circle cx="16.2" cy="13.9" r="0.9" fill="#3a2a24"/>'
-        + '<path d="M10.7 14q1.1 0.9 2.2 0" fill="none" stroke="#3a2a24" stroke-width="0.9" stroke-linecap="round"/>';
-    } else {
-      eyes = '<circle cx="11.9" cy="13.9" r="0.9" fill="#3a2a24"/>'
-        + '<circle cx="16.1" cy="13.9" r="0.9" fill="#3a2a24"/>';
-    }
-    var mouth;
-    if (L.expr === 'grin') {
-      mouth = '<path d="M12.1 16.2h3.8a1.9 1.9 0 0 1-3.8 0z" fill="#b2504a"/>';
-    } else if (L.expr === 'calm') {
-      mouth = '<path d="M12.6 16.6h2.8" stroke="#8a4a3f" stroke-width="0.9" stroke-linecap="round"/>';
-    } else {
-      mouth = '<path d="M12.3 16.3q1.7 1.5 3.4 0" fill="none" stroke="#8a4a3f" stroke-width="0.9" stroke-linecap="round"/>';
-    }
-    var crown = (m && m.isChief)
-      ? '<path d="M10 7.6 10 4.5 12.3 6.1 14 3.2 15.7 6.1 18 4.5 18 7.6z" fill="#ffd45e" stroke="#c9901a" stroke-width="0.5" stroke-linejoin="round"/>'
-      : '';
-    return '<svg class="ds-person" viewBox="0 0 28 38" aria-hidden="true" focusable="false">'
-      + '<ellipse class="p-spot" cx="14" cy="36.2" rx="6.6" ry="1.7"/>'
-      + back
-      + '<rect x="10.9" y="28" width="2.8" height="6.6" rx="1.3" fill="' + pants + '"/>'
-      + '<rect x="14.3" y="28" width="2.8" height="6.6" rx="1.3" fill="' + pants + '"/>'
-      + '<rect x="10.3" y="33.6" width="3.5" height="2.3" rx="1.1" fill="#3b2b23"/>'
-      + '<rect x="14.2" y="33.6" width="3.5" height="2.3" rx="1.1" fill="#33251f"/>'
-      + '<rect x="7.5" y="20.2" width="2.2" height="7.4" rx="1.1" fill="' + shirt + '"/>'
-      + '<rect x="18.3" y="20.2" width="2.2" height="7.4" rx="1.1" fill="' + shirt + '"/>'
-      + '<rect x="9.5" y="18.6" width="9" height="10.8" rx="3.2" fill="' + shirt + '"/>'
-      + '<path d="M11.6 18.8 14 20.9 16.4 18.8" fill="none" stroke="rgba(255,255,255,0.6)" stroke-width="1" stroke-linecap="round"/>'
-      + '<rect x="12.9" y="15" width="2.2" height="4.6" rx="1.1" fill="' + L.skin + '"/>'
-      + '<circle cx="8" cy="13.4" r="1.3" fill="' + L.skin + '"/>'
-      + '<circle cx="20" cy="13.4" r="1.3" fill="' + L.skin + '"/>'
-      + '<circle cx="14" cy="12.9" r="6.2" fill="' + L.skin + '"/>'
-      + '<path d="M7.8 12.9a6.2 6.2 0 0 1 12.4 0z" fill="' + hair + '"/>'
-      + fringe
-      + eyes + mouth
-      + '<circle cx="10.2" cy="15.5" r="1.05" fill="#ff9aa6" opacity="0.45"/>'
-      + '<circle cx="17.8" cy="15.5" r="1.05" fill="#ff9aa6" opacity="0.45"/>'
-      + crown
-      + '</svg>';
+  function faceImg(m, cls) {
+    return '<img class="' + (cls || '') + '" src="./' + quokkaFace(m && m.id, m && m.isChief)
+      + '" alt="" loading="lazy" decoding="async" />';
   }
 
-  /* ---------- 사람 캐릭터 움직임 (✨ 움직임 ON / ⏸️ 멈춤) ---------- */
-  var seatBase = {};
-  var wanderPos = {};
-  var wanderTimer = null;
-  var wanderTick = 0;
-  var WANDER_MS = 2400;
+  /* ---------- 상태 불빛 ----------
+     가동 중(초록) · 확인 대기(노랑 점멸) · 완료(체크) · 미연결(회색) · 휴직(💤) */
+  function latestThreadOf(id) {
+    var best = null;
+    (state.threads || []).forEach(function (t) {
+      if (!t || t.memberId !== id) return;
+      if (state.demoMode === false && t.demo) return;
+      if (!best) { best = t; return; }
+      var a = t.updatedAt || t.createdAt || '';
+      var b = best.updatedAt || best.createdAt || '';
+      if (new Date(a).getTime() >= new Date(b).getTime()) best = t;
+    });
+    return best;
+  }
 
+  /* 마지막 말이 팀원 답변이면 대장 확인을 기다리는 중으로 봅니다. */
+  function awaitingChief(t) {
+    if (!t || !t.messages || !t.messages.length) return false;
+    if (t.status === '완료') return false;
+    return t.messages[t.messages.length - 1].from === 'member';
+  }
+
+  function lightOf(m) {
+    if (!m) return { kind: 'off', label: '미연결' };
+    if (m.isChief) return { kind: 'chief', label: '대장' };
+    if (onLeave(m)) return { kind: 'leave', label: '휴직' };
+    var st = displayStatus(m);
+    if (st === '작업 중') return { kind: 'working', label: '가동 중' };
+    if (st === '완료') return { kind: 'done', label: '완료' };
+    if (st === '미연결') return { kind: 'off', label: '미연결' };
+    var t = latestThreadOf(m.id);
+    if (t) {
+      if (awaitingChief(t)) return { kind: 'wait', label: '확인 대기' };
+      if (t.status === '완료' && dayKey(t.updatedAt || t.createdAt) === dayKey(new Date().toISOString())) {
+        return { kind: 'done', label: '완료' };
+      }
+    }
+    return { kind: 'idle', label: '대기 중' };
+  }
+
+  function seatPlan() {
+    var chief = null;
+    var team = [];
+    state.members.forEach(function (m) {
+      if (m.isChief && !chief) chief = m;
+      else if (!m.isChief) team.push(m);
+    });
+    var desks = [];
+    QUOKKA_FACE_IDS.forEach(function (id) {
+      var m = memberById(id);
+      if (m && !m.isChief && desks.indexOf(m) === -1) desks.push(m);
+    });
+    team.forEach(function (m) {
+      if (desks.length < QUOKKA_DESKS.length && desks.indexOf(m) === -1) desks.push(m);
+    });
+    var rest = team.filter(function (m) { return desks.indexOf(m) === -1; });
+    return { chief: chief, desks: desks, rest: rest };
+  }
+
+  function deskHtml(m, seat) {
+    var light = lightOf(m);
+    var cls = 'q-seat is-' + light.kind + (seat.side === 'l' ? ' name-left' : '');
+    return '<button type="button" class="' + cls + '" data-seat="' + esc(m.id) + '"'
+      + ' style="--ring:' + ringOf(m.id) + ';--x:' + seat.x + ';--y:' + seat.y + '"'
+      + ' aria-label="' + esc(m.name + ' · ' + (m.role || '') + ' · ' + light.label) + '"'
+      + ' title="' + esc(m.name + ' · ' + light.label) + '">'
+      + '<span class="qs-ava" aria-hidden="true">' + faceImg(m) + '<i class="qs-light"></i></span>'
+      + '<span class="qs-name">' + esc((m.isChief ? '👑 ' : '') + m.name) + '</span>'
+      + '</button>';
+  }
+
+  function bubbleHtml(m, seat) {
+    var light = lightOf(m);
+    var t = latestThreadOf(m.id);
+    var text;
+    if (onLeave(m)) text = '잠깐 쉬는 중이에요';
+    else if (t) text = t.title;
+    else if (light.kind === 'off') text = '아직 연결 전이에요';
+    else text = '부르면 바로 달려와요';
+    return '<button type="button" class="q-bubble z-' + seat.zone + ' is-' + light.kind + '" data-seat="' + esc(m.id) + '"'
+      + ' style="--ring:' + ringOf(m.id) + ';--bx:' + seat.bx + ';--by:' + seat.by + '"'
+      + ' aria-label="' + esc(m.name + ' · ' + light.label + ' · 한 줄 지시하기') + '">'
+      + '<span class="qb-head">'
+      + '<span class="qb-ava">' + faceImg(m) + '</span>'
+      + '<b class="qb-name">' + esc(m.name) + '</b>'
+      + '<span class="qb-state">' + esc(light.label) + '</span>'
+      + '</span>'
+      + '<span class="qb-text">' + esc(text) + '</span>'
+      + '</button>';
+  }
+
+  function renderSeatMap() {
+    var layer = $('seatLayer');
+    if (!layer) return;
+    var plan = seatPlan();
+    var html = '';
+    plan.desks.forEach(function (m, i) { html += deskHtml(m, QUOKKA_DESKS[i]); });
+    if (plan.chief) html += deskHtml(plan.chief, { x: CHIEF_SEAT.x, y: CHIEF_SEAT.y, side: 'r' });
+    layer.innerHTML = html;
+    layer.setAttribute('data-seats', String(state.members.length));
+    renderBubbles(plan);
+    renderTeamStrip(plan.rest);
+  }
+
+  function renderBubbles(plan) {
+    var layer = $('bubbleLayer');
+    if (!layer) return;
+    layer.innerHTML = plan.desks.map(function (m, i) { return bubbleHtml(m, QUOKKA_DESKS[i]); }).join('');
+  }
+
+  function renderTeamStrip(list) {
+    var box = $('teamStrip');
+    if (!box) return;
+    if (!list.length) { box.hidden = true; box.innerHTML = ''; return; }
+    box.hidden = false;
+    box.innerHTML = '<span class="ts-label">다른 팀원</span>'
+      + list.map(function (m) {
+        var light = lightOf(m);
+        return '<button type="button" class="ts-chip is-' + light.kind + '" data-seat="' + esc(m.id) + '"'
+          + ' style="--ring:' + ringOf(m.id) + '"'
+          + ' aria-label="' + esc(m.name + ' · ' + light.label) + '" title="' + esc(m.name + ' · ' + light.label) + '">'
+          + '<span class="ts-ava" aria-hidden="true">' + faceImg(m) + '<i class="qs-light"></i></span>'
+          + '<span class="ts-name">' + esc(m.name) + '</span>'
+          + '</button>';
+      }).join('');
+  }
+
+  /* ---------- 오늘의 결과물 (접히는 서랍) ---------- */
+  function firstLine(text) {
+    return String(text || '').split('\n')[0].replace(/\s+/g, ' ').trim();
+  }
+
+  function todayOutputs() {
+    var today = dayKey(new Date().toISOString());
+    var out = [];
+    visibleThreads().forEach(function (t) {
+      var replies = (t.messages || []).filter(function (msg) {
+        return msg && msg.from === 'member' && dayKey(msg.at) === today && firstLine(msg.text);
+      });
+      if (!replies.length) return;
+      var last = replies[replies.length - 1];
+      out.push({
+        key: 'th:' + t.id, threadId: t.id, memberId: msgAuthorId(t, last),
+        title: t.title, line: firstLine(last.text), at: last.at, status: t.status
+      });
+    });
+    visibleTasks().forEach(function (task) {
+      if (task.status !== '완료') return;
+      var at = task.updatedAt || task.createdAt;
+      if (dayKey(at) !== today) return;
+      out.push({
+        key: 'tk:' + task.id, taskId: task.id, memberId: task.ownerId,
+        title: task.title, line: firstLine(task.note) || '업무 완료 처리', at: at, status: '완료'
+      });
+    });
+    out.sort(function (a, b) { return new Date(b.at).getTime() - new Date(a.at).getTime(); });
+    return out;
+  }
+
+  function renderOutputs() {
+    var list = todayOutputs();
+    var open = !!ui.outputsOpen;
+    if ($('outputsCount')) $('outputsCount').textContent = list.length + '건';
+    if ($('outputsToggle')) $('outputsToggle').setAttribute('aria-expanded', open ? 'true' : 'false');
+    if ($('outputsFold')) $('outputsFold').textContent = open ? '접기' : '펼치기';
+    var box = $('outputsList');
+    if (!box) return;
+    box.hidden = !open;
+    if (!list.length) {
+      box.innerHTML = '<p class="op-empty">아직 오늘 올라온 결과물이 없어요. 쿼카를 눌러 한 줄 지시를 보내 보세요.</p>';
+      return;
+    }
+    box.innerHTML = list.map(function (o) {
+      var m = memberById(o.memberId);
+      return '<button type="button" class="op-item"'
+        + (o.threadId ? ' data-othread="' + esc(o.threadId) + '"' : ' data-otask="' + esc(o.taskId) + '"') + '>'
+        + '<span class="op-ava" aria-hidden="true">' + faceImg(m) + '</span>'
+        + '<span class="op-body">'
+        + '<span class="op-line"><b>' + esc(m ? m.name : '팀') + '</b> · ' + esc(o.title) + '</span>'
+        + '<span class="op-sub">' + esc(o.line) + '</span>'
+        + '</span>'
+        + '<span class="op-time">' + esc(fmtChatTime(o.at)) + '</span>'
+        + '</button>';
+    }).join('');
+  }
+
+  /* ---------- 움직임 (✨ 움직임 ON / ⏸️ 멈춤) ----------
+     쿼카는 책상에 앉아 있으므로 자리를 옮기지 않고, 숨쉬기·불빛 점멸만 껐다 켭니다. */
   function motionOn() {
     return !(state.settings && state.settings.motion === false);
-  }
-
-  function seatOf(id) {
-    return document.querySelector('#seatLayer [data-seat="' + id + '"]');
-  }
-
-  function clampPct(v) { return Math.max(3, Math.min(97, v)); }
-
-  /* 작업 중은 책상 앞에서 톡톡, 휴직은 빈백에서 느리게, 나머지는 통로·라운지 쪽으로 조금씩 */
-  function wanderSpan(m) {
-    if (m.isChief) return 0.8;
-    if (onLeave(m)) return 1.1;
-    if (displayStatus(m) === '작업 중') return 0.7;
-    if (displayStatus(m) === '미연결') return 0.9;
-    return 2.6;
-  }
-
-  function stepWander() {
-    if (!motionOn()) return;
-    if (typeof document !== 'undefined' && document.hidden) return;
-    wanderTick++;
-    state.members.forEach(function (m) {
-      var base = seatBase[m.id];
-      var el = seatOf(m.id);
-      if (!base || !el) return;
-      var span = wanderSpan(m);
-      var nx, ny;
-      if (!m.isChief && !onLeave(m) && displayStatus(m) !== '작업 중' && wanderTick % 5 === 0) {
-        nx = clampPct(base.x + 2.5 + Math.random() * 4.5);   /* 카페 바·라운지(오른쪽) 쪽 큰 걸음 */
-        ny = clampPct(base.y + (Math.random() * 2 - 1) * 3.2);
-      } else {
-        nx = clampPct(base.x + (Math.random() * 2 - 1) * span);
-        ny = clampPct(base.y + (Math.random() * 2 - 1) * span * 0.8);
-      }
-      var prev = wanderPos[m.id];
-      var left = nx < (prev ? prev.x : base.x);
-      wanderPos[m.id] = { x: nx, y: ny, left: left };
-      el.style.setProperty('--x', nx.toFixed(2));
-      el.style.setProperty('--y', ny.toFixed(2));
-      el.classList.toggle('is-left', left);
-    });
-  }
-
-  function applyWanderPos() {
-    /* 멈춤 상태에서 화면이 다시 그려져도 캐릭터가 제자리로 튀지 않게, 마지막 위치를 그대로 얹습니다. */
-    state.members.forEach(function (m) {
-      var p = wanderPos[m.id];
-      if (!p) return;
-      var el = seatOf(m.id);
-      if (!el) return;
-      el.style.setProperty('--x', p.x.toFixed(2));
-      el.style.setProperty('--y', p.y.toFixed(2));
-      el.classList.toggle('is-left', !!p.left);
-    });
-  }
-
-  function startWander() {
-    if (wanderTimer) return;
-    wanderTimer = setInterval(stepWander, WANDER_MS);
-    setTimeout(stepWander, 800);   /* 첫 화면에서 바로 조금 움직이게 */
-  }
-
-  function stopWander() {
-    if (wanderTimer) clearInterval(wanderTimer);
-    wanderTimer = null;
   }
 
   function renderMotion() {
@@ -1305,11 +1347,10 @@
     if (btn) {
       btn.setAttribute('aria-pressed', on ? 'true' : 'false');
       btn.classList.toggle('is-on', on);
-      btn.title = on ? '캐릭터가 오피스 안을 돌아다녀요 (누르면 멈춤)' : '캐릭터를 제자리에 멈췄어요 (누르면 다시 움직임)';
+      btn.title = on ? '쿼카가 숨쉬듯 움직여요 (누르면 멈춤)' : '쿼카를 멈췄어요 (누르면 다시 움직임)';
     }
     if (label) label.textContent = on ? '✨ 움직임 ON' : '⏸️ 멈춤';
     if (room) room.classList.toggle('is-motion-off', !on);
-    if (on) startWander(); else stopWander();
   }
 
   function renderOfficeMeta() {
@@ -1321,92 +1362,6 @@
       : '오늘도 출근 중';
     if ($('officeLive')) $('officeLive').textContent = live;
     if ($('liveNote')) $('liveNote').textContent = live;
-  }
-
-  /* 책상 상태: 작업 중(초록불·화면 반짝) · 대기(화면 켜짐) · 미연결(회색) · 휴직(꺼짐) · 대장 */
-  function deskClass(m) {
-    var c = 'desk-seat';
-    if (m.isChief) c += ' is-chief';
-    if (m.id === 'pinky') c += ' is-pinky';
-    if (onLeave(m)) c += ' is-away';
-    else if (displayStatus(m) === '미연결') c += ' is-off';
-    else if (displayStatus(m) === '작업 중') c += ' is-working';
-    else c += ' is-on';
-    /* 움직임 애니메이션 종류: 작업 중은 톡톡, 휴직은 느리게, 나머지는 걷기 */
-    if (m.isChief) c += ' is-idle';
-    else if (onLeave(m)) c += ' is-sway';
-    else if (displayStatus(m) === '작업 중') c += ' is-tap';
-    else c += ' is-walk';
-    return c;
-  }
-
-  function deskStateText(m) {
-    return onLeave(m) ? '💤 휴직' : displayStatus(m);
-  }
-
-  /* 3D 클레이 디오라마(clay-office.webp) 위에 팀원 자리를 % 좌표로 얹습니다.
-     왼쪽 긴 회의 테이블 8자리 · 가운데 소파 2 · 라운지 체어 2 · 오른쪽 휴게 빈백(휴직 자리).
-     휴직한 팀원은 오른쪽 빈백/쉼터로 자리를 옮기고, 비워진 책상은 빈자리가 됩니다. */
-  var CLAY_SEATS = [
-    { x: 25.2, y: 40.4, zone: 'boss', side: 'r' },
-    { x: 16.4, y: 50.8, side: 'l' }, { x: 35.0, y: 50.8, side: 'r' },
-    { x: 16.4, y: 62.4, side: 'l' }, { x: 35.0, y: 62.4, side: 'r' },
-    { x: 16.4, y: 74.0, side: 'l' }, { x: 35.0, y: 74.0, side: 'l' },
-    { x: 51.4, y: 54.0, side: 'r' },
-    { x: 40.6, y: 71.4, side: 'r' }, { x: 63.6, y: 70.0, side: 'r' },
-    { x: 42.0, y: 45.0, side: 'r' }, { x: 57.4, y: 47.2, side: 'r' },
-    { x: 86.4, y: 45.4, side: 'l' },
-    { x: 72.0, y: 45.4, zone: 'lounge', side: 'r' }, { x: 80.0, y: 55.2, zone: 'lounge', side: 'l' }
-  ];
-
-  function deskHtml(m, seat) {
-    var leave = onLeave(m);
-    var mark = m.isChief ? '👑 ' : (leave ? '💤 ' : '');
-    var cls = deskClass(m) + (seat.zone === 'boss' ? ' is-boss' : '') + (seat.side === 'l' ? ' name-left' : '');
-    var walk = (1.8 + Math.random() * 1.1).toFixed(2);
-    seatBase[m.id] = { x: seat.x, y: seat.y };
-    return '<button type="button" class="' + cls + '" data-seat="' + esc(m.id) + '"'
-      + ' style="--ring:' + ringOf(m.id) + ';--x:' + (seat.x) + ';--y:' + (seat.y) + ';--walk:' + walk + 's"'
-      + ' aria-label="' + esc(m.name + ' · ' + (m.role || '') + ' · ' + deskStateText(m)) + '"'
-      + ' title="' + esc(m.name + ' · ' + deskStateText(m)) + '">'
-      + '<span class="ds-avatar" aria-hidden="true">' + personSvg(m) + '</span>'
-      + '<span class="ds-name">' + esc(mark + m.name) + '</span>'
-      + '<span class="ds-dot" aria-hidden="true"></span>'
-      + '<span class="ds-state sr-only">' + esc(deskStateText(m)) + '</span>'
-      + '</button>';
-  }
-
-  function renderSeatMap() {
-    var layer = $('seatLayer');
-    if (!layer) return;
-    var chief = null;
-    var team = [];
-    state.members.forEach(function (m) {
-      if (m.isChief && !chief) chief = m;
-      else team.push(m);
-    });
-    seatBase = {};
-    var deskQueue = CLAY_SEATS.filter(function (s) { return !s.zone; }).slice();
-    var loungeQueue = CLAY_SEATS.filter(function (s) { return s.zone === 'lounge'; }).slice();
-    var overflow = 0;
-    function nextSeat(loungeFirst) {
-      if (loungeFirst && loungeQueue.length) return loungeQueue.shift();
-      if (deskQueue.length) return deskQueue.shift();
-      if (loungeQueue.length) return loungeQueue.shift();
-      var s = CLAY_SEATS[(overflow++) % CLAY_SEATS.length];
-      return { x: s.x, y: Math.min(94, s.y + 3.6) };
-    }
-    function place(list, loungeFirst) {
-      return list.map(function (m) { return deskHtml(m, nextSeat(loungeFirst)); }).join('');
-    }
-    var standing = team.filter(function (m) { return !onLeave(m); });
-    var away = team.filter(function (m) { return onLeave(m); });
-    var html = chief ? deskHtml(chief, CLAY_SEATS[0]) : '';
-    html += place(away, true);   /* 휴직자는 먼저 오른쪽 빈백/쉼터 자리로 */
-    html += place(standing);
-    layer.innerHTML = html;
-    layer.setAttribute('data-seats', String(state.members.length));
-    applyWanderPos();
   }
 
   function renderWake() {
@@ -1448,7 +1403,7 @@
       return ''
         + '<article class="' + cls + '">'
         + '  <div class="tc-head">'
-        + '    <div class="tc-avatar" aria-hidden="true">' + esc(m.emoji || '🙂') + '</div>'
+        + '    <div class="tc-avatar" style="--ring:' + ringOf(m.id) + '" aria-hidden="true">' + faceImg(m) + '</div>'
         + '    <div class="tc-id">'
         + '      <div class="tc-name">' + esc(m.name) + '</div>'
         + '      <div class="tc-role">' + esc(m.role) + '</div>'
@@ -1529,7 +1484,7 @@
     var authorId = msgAuthorId(t, msg);
     var leaveChip = onLeaveId(authorId) ? ' <span class="leave-chip">💤 휴직</span>' : '';
     return '<div class="bubble-row is-member">'
-      + '<div class="b-ava' + (onLeaveId(authorId) ? ' is-away' : '') + '" style="--ring:' + ringOf(authorId) + '" aria-hidden="true">' + esc(memberEmoji(authorId)) + '</div>'
+      + '<div class="b-ava' + (onLeaveId(authorId) ? ' is-away' : '') + '" style="--ring:' + ringOf(authorId) + '" aria-hidden="true">' + faceImg(memberById(authorId)) + '</div>'
       + '<div class="b-main">'
       + '<div class="b-who"><span class="b-name">' + esc(memberName(authorId)) + '</span>' + leaveChip + src + '</div>'
       + '<div class="bubble b-ai">' + bubbleInner(msg) + '</div>'
@@ -1729,6 +1684,7 @@
     renderOfficeMeta();
     renderStats();
     renderSeatMap();
+    renderOutputs();
     renderMotion();
     renderWake();
     renderTeam();
@@ -1738,6 +1694,7 @@
     if ($('modal-settings') && !$('modal-settings').hidden) renderSettings();
     if ($('modal-guide') && !$('modal-guide').hidden) renderReportFormats();
     if ($('modal-seat') && !$('modal-seat').hidden) renderSeatSheet();
+    if ($('modal-quick') && !$('modal-quick').hidden) renderQuickSheet();
   }
 
   /* ---------- 모달 ---------- */
@@ -1872,7 +1829,7 @@
       var authorId = msgAuthorId(thread, msg);
       var isGroq = via.indexOf('⚡') === 0;
       return '<div class="msg msg-member">'
-        + '  <span class="msg-ava" style="--ring:' + ringOf(authorId) + '" aria-hidden="true">' + esc(memberEmoji(authorId)) + '</span>'
+        + '  <span class="msg-ava" style="--ring:' + ringOf(authorId) + '" aria-hidden="true">' + faceImg(memberById(authorId)) + '</span>'
         + '  <div class="msg-col">'
         + '    <span class="msg-who">' + esc(memberName(authorId)) + (via ? ' <span class="src-badge' + (isGroq ? ' is-groq' : '') + '">' + esc(via) + '</span>' : '') + '</span>'
         + '    <div class="msg-bubble">' + bubbleInner(msg) + '</div>'
@@ -1967,6 +1924,96 @@
     openModal('modal-seat');
   }
 
+  /* ---------- 동작: 쿼카 한 줄 지시 (말풍선·캐릭터 탭) ---------- */
+  function openQuick(id) {
+    var m = memberById(id);
+    if (!m) return;
+    if (m.isChief) { openSeat(id); return; }
+    ui.quickId = id;
+    ui.quickThread = null;
+    renderQuickSheet();
+    openModal('modal-quick');
+    setTimeout(function () {
+      try { $('quickBody').focus({ preventScroll: true }); } catch (err) { /* 무시 */ }
+    }, 140);
+  }
+
+  function quickContinueOn() {
+    var wrap = $('quickContinueWrap');
+    return !!(wrap && !wrap.hidden && $('quickContinue') && $('quickContinue').checked);
+  }
+
+  function renderQuickSheet() {
+    var m = memberById(ui.quickId);
+    var modal = $('modal-quick');
+    if (!m) { if (modal) closeModal(modal); return; }
+    var light = lightOf(m);
+    var t = latestThreadOf(m.id);
+    ui.quickThread = t ? t.id : null;
+
+    $('quickAva').innerHTML = faceImg(m);
+    $('quickAva').style.setProperty('--ring', ringOf(m.id));
+    $('quickName').textContent = m.name;
+    $('quickRole').textContent = m.role || '';
+    var lg = $('quickLight');
+    if (lg) { lg.className = 'q-light is-' + light.kind; lg.textContent = light.label; }
+
+    var ctx = $('quickCtx');
+    if (ctx) {
+      if (t) {
+        var last = (t.messages || [])[(t.messages || []).length - 1];
+        ctx.hidden = false;
+        ctx.innerHTML = '<span class="tag ' + tagClass(t.status) + '">' + esc(t.status) + '</span>'
+          + '<b class="qc-title">' + esc(t.title) + '</b>'
+          + (last && last.text ? '<p class="qc-line">' + esc(firstLine(last.text)) + '</p>' : '');
+      } else {
+        ctx.hidden = true;
+        ctx.innerHTML = '';
+      }
+    }
+
+    var open = !!(t && t.status !== '완료');
+    var wrap = $('quickContinueWrap');
+    if (wrap) wrap.hidden = !open;
+    if (open) {
+      if ($('quickContinue')) $('quickContinue').checked = true;
+      if ($('quickContinueText')) $('quickContinueText').textContent = '「' + t.title + '」에 이어서';
+    }
+
+    var link = $('quickOpenThread');
+    if (link) link.hidden = !t;
+    if ($('quickBody')) { $('quickBody').value = ''; $('quickBody').style.height = 'auto'; }
+  }
+
+  function sendQuick() {
+    var m = memberById(ui.quickId);
+    if (!m) return;
+    var text = ($('quickBody') ? $('quickBody').value : '').replace(/\s+$/, '').trim();
+    if (!text) { toast('한 줄만 적어 주세요.'); return; }
+    var now = new Date().toISOString();
+    var target = null;
+    if (quickContinueOn()) {
+      for (var i = 0; i < state.threads.length; i++) {
+        if (state.threads[i].id === ui.quickThread) target = state.threads[i];
+      }
+    }
+    if (target) {
+      target.messages = target.messages || [];
+      target.messages.push({ id: uid('m'), from: 'chief', text: text, at: now });
+      target.updatedAt = now;
+      if (target.status === '완료') target.status = '작업 중';
+      save();
+      renderAll();
+      toast(m.name + '에게 「' + target.title + '」로 이어서 보냈어요.');
+    } else {
+      createThread(m.id, makeTitle(text), text, '대기');
+      renderAll();
+      toast(m.name + '에게 한 줄 지시를 보냈어요.');
+    }
+    if (onLeave(m)) toast(m.name + '은(는) 지금 휴직 중이에요. 복직하면 그때 답할 수 있어요 💤');
+    closeModal($('modal-quick'));
+  }
+
   function renderSeatSheet() {
     var m = memberById(ui.seatId);
     var modal = $('modal-seat');
@@ -1975,7 +2022,7 @@
     $('seatMeta').textContent = onLeave(m)
       ? '휴직 중 · 복직을 누를 때까지 단톡방 답변을 받지 않아요'
       : (isConnected(m) ? '연결됨 · 단톡방에서 바로 답해요' : '미연결 · 연결 문구를 복사해 초대하세요');
-    $('seatEmoji').textContent = m.emoji || '🙂';
+    $('seatEmoji').innerHTML = faceImg(m);
     $('seatEmoji').style.setProperty('--ring', ringOf(m.id));
     $('seatName').textContent = m.name;
     $('seatRole').textContent = m.role || '';
@@ -2135,11 +2182,60 @@
       handleMemberAction(act, btn.getAttribute('data-member'));
     });
 
-    // 좌석 맵: 팀원 자리 누르기
-    if ($('seatLayer')) {
-      $('seatLayer').addEventListener('click', function (e) {
+    // 좌석 맵: 쿼카 자리·말풍선·팀원 칩 누르기 → 한 줄 지시
+    ['seatLayer', 'bubbleLayer', 'teamStrip'].forEach(function (layerId) {
+      if (!$(layerId)) return;
+      $(layerId).addEventListener('click', function (e) {
         var seat = e.target.closest('[data-seat]');
-        if (seat) openSeat(seat.getAttribute('data-seat'));
+        if (seat) openQuick(seat.getAttribute('data-seat'));
+      });
+    });
+
+    // 쿼카 한 줄 지시 시트
+    if ($('quickForm')) {
+      $('quickForm').addEventListener('submit', function (e) {
+        e.preventDefault();
+        sendQuick();
+      });
+    }
+    if ($('quickBody')) {
+      $('quickBody').addEventListener('keydown', function (e) {
+        if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
+          e.preventDefault();
+          sendQuick();
+        }
+      });
+    }
+    if ($('quickSeat')) {
+      $('quickSeat').addEventListener('click', function () {
+        var id = ui.quickId;
+        closeModal($('modal-quick'));
+        if (id) openSeat(id);
+      });
+    }
+    if ($('quickOpenThread')) {
+      $('quickOpenThread').addEventListener('click', function () {
+        var id = ui.quickThread;
+        closeModal($('modal-quick'));
+        if (id) openThread(id);
+      });
+    }
+
+    // 오늘의 결과물 서랍
+    if ($('outputsToggle')) {
+      $('outputsToggle').addEventListener('click', function () {
+        ui.outputsOpen = !ui.outputsOpen;
+        renderOutputs();
+      });
+    }
+    if ($('outputsList')) {
+      $('outputsList').addEventListener('click', function (e) {
+        var item = e.target.closest('[data-othread], [data-otask]');
+        if (!item) return;
+        var tid = item.getAttribute('data-othread');
+        var tk = item.getAttribute('data-otask');
+        if (tid) openThread(tid);
+        else if (tk) openTaskModal(tk);
       });
     }
 

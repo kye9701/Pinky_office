@@ -13,7 +13,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
 <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png" />
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='24' fill='%23e8365f'/%3E%3Ctext x='50' y='70' font-size='58' text-anchor='middle'%3E%F0%9F%8F%A2%3C/text%3E%3C/svg%3E" />
-<link rel="stylesheet" href="./styles.css?v=2026-11-29-attach1" />
+<link rel="stylesheet" href="./styles.css?v=2026-12-01-quokka1" />
 </head>
 <body>
 <div class="app">
@@ -60,7 +60,7 @@
         <span class="ob-ico" aria-hidden="true">🏠</span>
         <span class="ob-text">오피스 · <b id="officeCount">5</b>명 근무 중</span>
         <span class="ob-live" id="officeLive">핑키 활동 중</span>
-        <span class="ob-ver" id="officeVersion">v2026.11.27b</span>
+        <span class="ob-ver" id="officeVersion">v2026.12.01q</span>
         <span class="ob-fold" id="officeFold">접기</span>
       </button>
       <button type="button" id="motionToggle" class="motion-toggle is-on" aria-pressed="true"
@@ -70,18 +70,35 @@
     </div>
 
     <div class="seat-wrap" id="seatWrap">
-      <div class="clay-room" id="pixelOffice" role="group" aria-label="클레이 오피스 — 팀원마다 자리가 있는 3D 클레이 미니어처 사무실">
+      <div class="quokka-room" id="pixelOffice" role="group" aria-label="쿼카 오피스 — 책상 네 개에서 쿼카들이 일하는 3D 아이소메트릭 미니어처 사무실">
+        <img class="qr-bg" src="./quokka-office.webp" alt="" aria-hidden="true" decoding="async" fetchpriority="high" />
+        <div id="bubbleLayer" class="bubble-layer"></div>
         <div id="seatLayer" class="seat-layer"></div>
+        <span class="qr-hint" aria-hidden="true">말풍선을 누르면 바로 한 줄 지시</span>
       </div>
-      <div class="clay-legend" aria-hidden="true">
-        <span class="lg lg-working"><i></i>작업 중</span>
-        <span class="lg"><i></i>대기</span>
+      <div class="office-legend" aria-hidden="true">
+        <span class="lg lg-working"><i></i>가동 중</span>
+        <span class="lg lg-wait"><i></i>확인 대기</span>
+        <span class="lg lg-done"><i></i>완료</span>
+        <span class="lg lg-idle"><i></i>대기 중</span>
         <span class="lg lg-off"><i></i>미연결</span>
         <span class="lg lg-away">💤 휴직</span>
       </div>
+      <div id="teamStrip" class="team-strip" aria-label="다른 팀원"></div>
       <div class="stats-line">
         <span class="stats-label">오늘의 오피스</span>
         <span id="officeStats" class="stats">불러오는 중…</span>
+      </div>
+
+      <!-- 오늘의 결과물 모아보기 -->
+      <div class="outputs" id="outputsBox">
+        <button type="button" class="op-bar" id="outputsToggle" aria-expanded="false" aria-controls="outputsList">
+          <span class="op-ico" aria-hidden="true">📦</span>
+          <span class="op-title">오늘의 결과물</span>
+          <span class="op-count" id="outputsCount">0건</span>
+          <span class="op-fold" id="outputsFold">펼치기</span>
+        </button>
+        <div class="op-list" id="outputsList" hidden></div>
       </div>
     </div>
   </section>
@@ -195,6 +212,41 @@
 </form>
 
 <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+
+<!-- ================= 모달: 빠른 한 줄 지시 (쿼카 말풍선·캐릭터 탭) ================= -->
+<div class="modal sheet" id="modal-quick" role="dialog" aria-modal="true" aria-labelledby="quickTitle" hidden>
+  <div class="modal-card sheet-card quick-card">
+    <div class="sheet-grab" aria-hidden="true"></div>
+    <div class="modal-head sheet-head">
+      <h2 id="quickTitle" class="sr-only">한 줄 지시</h2>
+      <button type="button" class="icon-btn" data-close aria-label="닫기">✕</button>
+    </div>
+    <form id="quickForm" class="modal-body" autocomplete="off">
+      <div class="quick-top">
+        <span class="quick-ava" id="quickAva" aria-hidden="true"></span>
+        <div class="quick-id">
+          <b id="quickName">핑키</b>
+          <p class="muted small" id="quickRole">총괄 팀장</p>
+        </div>
+        <span class="q-light" id="quickLight">가동 중</span>
+      </div>
+      <div class="quick-ctx" id="quickCtx" hidden></div>
+      <label class="sr-only" for="quickBody">한 줄 지시</label>
+      <textarea id="quickBody" rows="2" maxlength="600" placeholder="한 줄로 시키기 — 예: 내일 카페 레퍼런스 5개 정리해줘"></textarea>
+      <div class="quick-row">
+        <label class="quick-continue" id="quickContinueWrap" hidden>
+          <input type="checkbox" id="quickContinue" checked />
+          <span id="quickContinueText">최근 티켓에 이어서</span>
+        </label>
+        <button type="submit" class="btn btn-primary btn-sm" id="quickSend">보내기</button>
+      </div>
+      <div class="quick-foot">
+        <button type="button" class="quick-link" id="quickOpenThread" hidden>전체 대화 열기 ›</button>
+        <button type="button" class="quick-link" id="quickSeat">팀원 카드</button>
+      </div>
+    </form>
+  </div>
+</div>
 
 <!-- ================= 모달: 좌석(팀원) 카드 ================= -->
 <div class="modal sheet" id="modal-seat" role="dialog" aria-modal="true" aria-labelledby="seatTitle" hidden>
@@ -517,6 +569,6 @@
   </div>
 </div>
 
-<script src="./app.js?v=2026-11-29-attach1"></script>
+<script src="./app.js?v=2026-12-01-quokka1"></script>
 </body>
 </html>
