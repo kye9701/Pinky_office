@@ -1135,10 +1135,10 @@
   ];
   /* 소파·라운지 자리 (% 좌표) */
   var SOFA_SLOTS = [
-    { x: 67.0, y: 45.5 },
-    { x: 77.5, y: 45.0 },
-    { x: 87.5, y: 44.5 },
-    { x: 73.0, y: 54.5 }
+    { x: 65.0, y: 46.0 },
+    { x: 77.0, y: 45.0 },
+    { x: 89.0, y: 44.5 },
+    { x: 72.0, y: 55.0 }
   ];
   /* 가운데 회의 테이블 = 대장 자리 (움직이지 않는 배지) */
   var CHIEF_SEAT = { x: 61.0, y: 60.5, side: 'l' };
@@ -1291,20 +1291,30 @@
         ch.className = 'q-char is-' + light.kind + (light.rest ? ' is-resting' : ' is-working');
         ch.setAttribute('aria-label', m.name + ' · ' + (light.rest ? (light.memo || '휴식 중') : '일하는 중') + ' · 한 줄 지시하기');
         var badge = ch.querySelector('.qc-badge');
-        if (badge) badge.textContent = light.rest ? (light.memo || '☕ 휴식 중') : '';
+        if (badge) badge.textContent = light.kind === 'leave' ? '💤 잠깐 쉼' : '';
       }
       if (bb) {
-        var bx = Math.max(24, Math.min(76, pos.x));
+        var bx = Math.max(22, Math.min(78, pos.x));
+        /* 쉬는 쿼카는 작은 알약 말풍선을 위아래로 엇갈리게 두어 서로 가리지 않게 합니다. */
+        var lift = light.rest ? (i % 2 === 0 ? 0 : 9) : 0;
         bb.style.left = bx + '%';
-        bb.style.top = 'calc(' + pos.y + '% - var(--charH) - 10px)';
-        bb.className = 'q-bubble is-' + light.kind;
+        bb.style.top = 'calc(' + pos.y + '% - var(--charH) - 8px - ' + (light.rest ? '6px' : '0px') + ' - ' + lift + 'px)';
+        bb.className = 'q-bubble is-' + light.kind + (light.rest ? ' is-rest' : '');
         var st = bb.querySelector('.qb-state');
-        if (st) st.textContent = light.rest ? (light.kind === 'working' ? '가동 중' : '쉬는 중') : '가동 중';
+        if (st) st.textContent = light.rest ? restChip(light.kind) : '가동 중';
         var tx = bb.querySelector('.qb-text');
         if (tx) tx.textContent = bubbleTextOf(m, light);
         bb.setAttribute('aria-label', m.name + ' · ' + light.label + ' · 한 줄 지시하기');
       }
     });
+  }
+
+  function restChip(kind) {
+    if (kind === 'wait') return '⏳ 확인 대기';
+    if (kind === 'done') return '✅ 완료';
+    if (kind === 'leave') return '💤 휴직';
+    if (kind === 'off') return '미연결';
+    return '☕ 휴식';
   }
 
   function bubbleTextOf(m, light) {
