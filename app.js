@@ -1124,10 +1124,10 @@
      배경 그림(quokka-office.webp, 1:1) 위에 책상 네 자리와 대장 자리를 % 좌표로 얹습니다.
      팀원 아바타는 3D 쿼카 얼굴로 통일하고, 사람 그림은 더 이상 쓰지 않습니다. */
   var QUOKKA_DESKS = [
-    { zone: 'tl', x: 26.0, y: 51.5, bx: 28.0, by: 30.0, face: 'pinky' },
-    { zone: 'tr', x: 71.0, y: 50.5, bx: 72.0, by: 28.5, face: 'gpt' },
-    { zone: 'bl', x: 19.0, y: 72.5, bx: 27.0, by: 47.0, face: 'claude' },
-    { zone: 'br', x: 83.0, y: 72.0, bx: 73.0, by: 46.5, face: 'gemini' }
+    { zone: 'tl', x: 26.0, y: 51.5, bx: 26.5, by: 30.0, face: 'pinky' },
+    { zone: 'tr', x: 71.0, y: 50.5, bx: 73.5, by: 28.5, face: 'gpt' },
+    { zone: 'bl', x: 19.0, y: 72.5, bx: 26.5, by: 47.0, face: 'claude' },
+    { zone: 'br', x: 83.0, y: 72.0, bx: 73.5, by: 46.5, face: 'gemini' }
   ];
   /* 가운데 회의 테이블 = 대장 자리 */
   var CHIEF_SEAT = { x: 61.0, y: 60.5, side: 'l' };

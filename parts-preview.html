@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>부품 미리보기</title>
+<link rel="stylesheet" href="./styles.css?v=2026-12-01-quokka3" />
+<style>
+  html, body { margin: 0; background: #0b0a0d; }
+  .row { display: flex; gap: 16px; justify-content: center; padding: 12px; }
+  .stage { position: relative; width: 390px; height: 844px; overflow: hidden; background: #120d16; border-radius: 18px; }
+  .stage .modal { position: absolute; }
+  .pad { padding: 14px 12px; }
+</style>
+</head>
+<body>
+<div class="row">
+
+  <!-- 빠른 한 줄 지시 시트 -->
+  <div class="stage" id="stageQuick">
+    <div class="pad"><b style="color:#f8eef4;font:700 13px system-ui">빠른 한 줄 지시 시트</b></div>
+    <div class="modal sheet" style="display:grid">
+      <div class="modal-card sheet-card quick-card">
+        <div class="sheet-grab" aria-hidden="true"></div>
+        <div class="modal-head sheet-head">
+          <h2 class="sr-only">한 줄 지시</h2>
+          <button type="button" class="icon-btn" aria-label="닫기">✕</button>
+        </div>
+        <form class="modal-body" autocomplete="off">
+          <div class="quick-top">
+            <span class="quick-ava" style="--ring:#ff7a9c"><img src="./quokka/pinky.webp" alt="" /></span>
+            <div class="quick-id">
+              <b>핑키</b>
+              <p class="muted small">총괄 팀장 · 분업 · 검수</p>
+            </div>
+            <span class="q-light is-working">가동 중</span>
+          </div>
+          <div class="quick-ctx">
+            <span class="tag tag-wait">대기</span>
+            <b class="qc-title">이런거 어떻게생각해</b>
+            <p class="qc-line">결론: 이 10개 중 지금 당장 쓸 만한 건 3개(1, 4, 6)뿐이고…</p>
+          </div>
+          <textarea rows="2" placeholder="한 줄로 시키기 — 예: 내일 카페 레퍼런스 5개 정리해줘"></textarea>
+          <div class="quick-row">
+            <label class="quick-continue"><input type="checkbox" checked /> <span>「이런거 어떻게생각해」에 이어서</span></label>
+            <button type="button" class="btn btn-primary btn-sm">보내기</button>
+          </div>
+          <div class="quick-foot">
+            <button type="button" class="quick-link">전체 대화 열기 ›</button>
+            <button type="button" class="quick-link">팀원 카드</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- 오늘의 결과물 서랍(펼침) -->
+  <div class="stage" id="stageOutputs">
+    <div class="pad">
+      <b style="color:#f8eef4;font:700 13px system-ui">오늘의 결과물 (펼침)</b>
+      <div class="outputs" style="margin-top:10px">
+        <button type="button" class="op-bar" aria-expanded="true">
+          <span class="op-ico" aria-hidden="true">📦</span>
+          <span class="op-title">오늘의 결과물</span>
+          <span class="op-count">3건</span>
+          <span class="op-fold">접기</span>
+        </button>
+        <div class="op-list">
+          <p class="op-note">오늘은 아직 없어요 · 최근 결과물</p>
+          <button type="button" class="op-item">
+            <span class="op-ava"><img src="./quokka/claude.webp" alt="" /></span>
+            <span class="op-body">
+              <span class="op-line"><b>클로드</b> · 교육서 초안 잡아줘</span>
+              <span class="op-sub">결론: 5개 규칙 초안 완성.</span>
+            </span>
+            <span class="op-time">어제</span>
+          </button>
+          <button type="button" class="op-item">
+            <span class="op-ava"><img src="./quokka/gemini.webp" alt="" /></span>
+            <span class="op-body">
+              <span class="op-line"><b>제미나이</b> · 카페 인테리어 레퍼런스 찾아줘</span>
+              <span class="op-sub">비교 결과 5곳 정리했어요. 사진·이유 한 줄씩.</span>
+            </span>
+            <span class="op-time">오후 2:31</span>
+          </button>
+          <button type="button" class="op-item">
+            <span class="op-ava"><img src="./quokka/chief.webp" alt="" /></span>
+            <span class="op-body">
+              <span class="op-line"><b>김예은</b> · 카페 오픈 준비 체크리스트</span>
+              <span class="op-sub">업무 완료 처리</span>
+            </span>
+            <span class="op-time">오전 9:02</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+</div>
+</body>
+</html>
