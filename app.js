@@ -1120,18 +1120,28 @@
     return RINGS[i % RINGS.length];
   }
 
-  /* ---------- 쿼카 캐릭터 (3D 미니어처) ----------
-     배경 그림(quokka-office.webp, 1:1) 위에 책상 네 자리와 대장 자리를 % 좌표로 얹습니다.
-     팀원 아바타는 3D 쿼카 얼굴로 통일하고, 사람 그림은 더 이상 쓰지 않습니다. */
-  var QUOKKA_DESKS = [
-    { zone: 'tl', x: 26.0, y: 51.5, bx: 26.5, by: 30.0, face: 'pinky' },
-    { zone: 'tr', x: 71.0, y: 50.5, bx: 73.5, by: 28.5, face: 'gpt' },
-    { zone: 'bl', x: 19.0, y: 72.5, bx: 26.5, by: 47.0, face: 'claude' },
-    { zone: 'br', x: 83.0, y: 72.0, bx: 73.5, by: 46.5, face: 'gemini' }
-  ];
-  /* 가운데 회의 테이블 = 대장 자리 */
-  var CHIEF_SEAT = { x: 61.0, y: 60.5, side: 'l' };
+  /* ---------- 쿼카 캐릭터 (움직이는 3D 미니어처) ----------
+     배경 그림(quokka-office.webp, 1:1)은 빈 사무실입니다. 쿼카는 그림 안에 없습니다.
+     팀원 한 명당 캐릭터는 딱 하나뿐이고, 상태에 따라 책상(일할 때)과 소파(쉴 때) 사이를
+     CSS transition으로 오갑니다. 말풍선도 같은 좌표를 따라갑니다. */
   var QUOKKA_FACE_IDS = ['pinky', 'gpt', 'claude', 'gemini'];
+
+  /* 책상 자리 (% 좌표, 캐릭터 발끝 기준) */
+  var DESK_SLOTS = [
+    { x: 25.0, y: 55.0 },   /* 왼쪽 창가 책상 의자 */
+    { x: 20.0, y: 72.0 },   /* 아래왼쪽 책상 의자 */
+    { x: 87.0, y: 73.0 },   /* 아래오른쪽 책상 의자 */
+    { x: 74.5, y: 67.5 }    /* 오른쪽 책상 앞 */
+  ];
+  /* 소파·라운지 자리 (% 좌표) */
+  var SOFA_SLOTS = [
+    { x: 67.0, y: 45.5 },
+    { x: 77.5, y: 45.0 },
+    { x: 87.5, y: 44.5 },
+    { x: 73.0, y: 54.5 }
+  ];
+  /* 가운데 회의 테이블 = 대장 자리 (움직이지 않는 배지) */
+  var CHIEF_SEAT = { x: 61.0, y: 60.5, side: 'l' };
 
   function quokkaFace(id, isChief) {
     if (isChief) return 'quokka/chief.webp';
@@ -1148,7 +1158,7 @@
   }
 
   /* ---------- 상태 불빛 ----------
-     가동 중(초록) · 확인 대기(노랑 점멸) · 완료(체크) · 미연결(회색) · 휴직(💤) */
+     가동 중(초록) · 확인 대기(노랑 점멸) · 완료(체크) · 대기 중 · 미연결 · 휴직 */
   function latestThreadOf(id) {
     var best = null;
     (state.threads || []).forEach(function (t) {
@@ -1169,22 +1179,31 @@
     return t.messages[t.messages.length - 1].from === 'member';
   }
 
+  /* 방금 지시를 받아 아직 답이 없는 상태(30분 안) — 책상에서 일하는 중으로 봅니다. */
+  function workingSignal(t) {
+    if (!t || !t.messages || !t.messages.length) return false;
+    if (t.status === '완료') return false;
+    var last = t.messages[t.messages.length - 1];
+    if (last.from !== 'chief') return false;
+    var at = new Date(last.at || t.updatedAt || t.createdAt).getTime();
+    if (!at) return false;
+    return (Date.now() - at) < 30 * 60000;
+  }
+
   function lightOf(m) {
-    if (!m) return { kind: 'off', label: '미연결' };
-    if (m.isChief) return { kind: 'chief', label: '대장' };
-    if (onLeave(m)) return { kind: 'leave', label: '휴직' };
+    if (!m) return { kind: 'off', label: '미연결', rest: true };
+    if (m.isChief) return { kind: 'chief', label: '대장', rest: true };
+    if (onLeave(m)) return { kind: 'leave', label: '휴직', rest: true };
     var st = displayStatus(m);
-    if (st === '작업 중') return { kind: 'working', label: '가동 중' };
-    if (st === '완료') return { kind: 'done', label: '완료' };
-    if (st === '미연결') return { kind: 'off', label: '미연결' };
     var t = latestThreadOf(m.id);
-    if (t) {
-      if (awaitingChief(t)) return { kind: 'wait', label: '확인 대기' };
-      if (t.status === '완료' && dayKey(t.updatedAt || t.createdAt) === dayKey(new Date().toISOString())) {
-        return { kind: 'done', label: '완료' };
-      }
+    if (st === '작업 중' || workingSignal(t)) return { kind: 'working', label: '가동 중', rest: false };
+    if (st === '완료') return { kind: 'done', label: '완료', rest: true, memo: '☕ 휴식 중' };
+    if (st === '미연결') return { kind: 'off', label: '미연결', rest: true, memo: '💤 대기' };
+    if (t && awaitingChief(t)) return { kind: 'wait', label: '확인 대기', rest: true, memo: '☕ 확인 기다리는 중' };
+    if (t && t.status === '완료' && dayKey(t.updatedAt || t.createdAt) === dayKey(new Date().toISOString())) {
+      return { kind: 'done', label: '완료', rest: true, memo: '💤 낮잠 중' };
     }
-    return { kind: 'idle', label: '대기 중' };
+    return { kind: 'idle', label: '대기 중', rest: true, memo: '☕ 소파에서 휴식 중' };
   }
 
   function seatPlan() {
@@ -1200,41 +1219,41 @@
       if (m && !m.isChief && desks.indexOf(m) === -1) desks.push(m);
     });
     team.forEach(function (m) {
-      if (desks.length < QUOKKA_DESKS.length && desks.indexOf(m) === -1) desks.push(m);
+      if (desks.length < DESK_SLOTS.length && desks.indexOf(m) === -1) desks.push(m);
     });
     var rest = team.filter(function (m) { return desks.indexOf(m) === -1; });
     return { chief: chief, desks: desks, rest: rest };
   }
 
-  function deskHtml(m, seat) {
-    var light = lightOf(m);
-    var cls = 'q-seat is-' + light.kind + (seat.side === 'l' ? ' name-left' : '');
-    return '<button type="button" class="' + cls + '" data-seat="' + esc(m.id) + '"'
-      + ' style="--ring:' + ringOf(m.id) + ';--x:' + seat.x + ';--y:' + seat.y + '"'
-      + ' aria-label="' + esc(m.name + ' · ' + (m.role || '') + ' · ' + light.label) + '"'
-      + ' title="' + esc(m.name + ' · ' + light.label) + '">'
-      + '<span class="qs-ava" aria-hidden="true">' + faceImg(m) + '<i class="qs-light"></i></span>'
-      + '<span class="qs-name">' + esc((m.isChief ? '👑 ' : '') + m.name) + '</span>'
+  /* 캐릭터 하나 = 스프라이트 하나. 좌표만 바꿔서 움직입니다(복제 없음). */
+  function charHtml(m, i) {
+    return '<button type="button" class="q-char" data-seat="' + esc(m.id) + '" data-slot="' + i + '"'
+      + ' style="--ring:' + ringOf(m.id) + '" title="' + esc(m.name) + '">'
+      + '<span class="qc-shadow" aria-hidden="true"></span>'
+      + faceImg(m, 'qc-img')
+      + '<i class="qc-light" aria-hidden="true"></i>'
+      + '<span class="qc-badge" aria-hidden="true"></span>'
       + '</button>';
   }
 
-  function bubbleHtml(m, seat) {
-    var light = lightOf(m);
-    var t = latestThreadOf(m.id);
-    var text;
-    if (onLeave(m)) text = '잠깐 쉬는 중이에요';
-    else if (t) text = t.title;
-    else if (light.kind === 'off') text = '아직 연결 전이에요';
-    else text = '부르면 바로 달려와요';
-    return '<button type="button" class="q-bubble z-' + seat.zone + ' is-' + light.kind + '" data-seat="' + esc(m.id) + '"'
-      + ' style="--ring:' + ringOf(m.id) + ';--bx:' + seat.bx + ';--by:' + seat.by + '"'
-      + ' aria-label="' + esc(m.name + ' · ' + light.label + ' · 한 줄 지시하기') + '">'
+  function chiefBadgeHtml(m) {
+    return '<button type="button" class="q-chief-pin" data-seat="' + esc(m.id) + '"'
+      + ' style="--ring:' + ringOf(m.id) + ';--x:' + CHIEF_SEAT.x + ';--y:' + CHIEF_SEAT.y + '"'
+      + ' aria-label="' + esc(m.name + ' · 대장 자리') + '" title="' + esc(m.name + ' · 대장') + '">'
+      + faceImg(m, 'qc-img')
+      + '<span class="qs-name">👑 ' + esc(m.name) + '</span>'
+      + '</button>';
+  }
+
+  function bubbleHtml(m) {
+    return '<button type="button" class="q-bubble" data-seat="' + esc(m.id) + '"'
+      + ' style="--ring:' + ringOf(m.id) + '">'
       + '<span class="qb-head">'
       + '<span class="qb-ava">' + faceImg(m) + '</span>'
       + '<b class="qb-name">' + esc(m.name) + '</b>'
-      + '<span class="qb-state">' + esc(light.label) + '</span>'
+      + '<span class="qb-state">대기</span>'
       + '</span>'
-      + '<span class="qb-text">' + esc(text) + '</span>'
+      + '<span class="qb-text"></span>'
       + '</button>';
   }
 
@@ -1242,19 +1261,63 @@
     var layer = $('seatLayer');
     if (!layer) return;
     var plan = seatPlan();
-    var html = '';
-    plan.desks.forEach(function (m, i) { html += deskHtml(m, QUOKKA_DESKS[i]); });
-    if (plan.chief) html += deskHtml(plan.chief, { x: CHIEF_SEAT.x, y: CHIEF_SEAT.y, side: 'r' });
-    layer.innerHTML = html;
+    var keys = plan.desks.map(function (m) { return m.id; }).join(',') + '|' + (plan.chief ? plan.chief.id : '');
+    if (layer.getAttribute('data-keys') !== keys) {
+      layer.innerHTML = plan.desks.map(charHtml).join('')
+        + (plan.chief ? chiefBadgeHtml(plan.chief) : '')
+        + '<span class="q-floor-label" aria-hidden="true">☕ 라운지</span>';
+      var bl = $('bubbleLayer');
+      if (bl) bl.innerHTML = plan.desks.map(bubbleHtml).join('');
+      layer.setAttribute('data-keys', keys);
+    }
     layer.setAttribute('data-seats', String(state.members.length));
-    renderBubbles(plan);
+    updateRoom(plan);
     renderTeamStrip(plan.rest);
   }
 
-  function renderBubbles(plan) {
-    var layer = $('bubbleLayer');
+  /* 좌표·말풍선·불빛을 상태에 맞춰 갱신 (요소는 그대로 두고 움직입니다) */
+  function updateRoom(plan) {
+    var layer = $('seatLayer');
+    var blayer = $('bubbleLayer');
     if (!layer) return;
-    layer.innerHTML = plan.desks.map(function (m, i) { return bubbleHtml(m, QUOKKA_DESKS[i]); }).join('');
+    plan.desks.forEach(function (m, i) {
+      var light = lightOf(m);
+      var pos = light.rest ? SOFA_SLOTS[i % SOFA_SLOTS.length] : DESK_SLOTS[i % DESK_SLOTS.length];
+      var ch = layer.querySelector('[data-seat="' + m.id + '"]');
+      var bb = blayer ? blayer.querySelector('[data-seat="' + m.id + '"]') : null;
+      if (ch) {
+        ch.style.left = pos.x + '%';
+        ch.style.top = pos.y + '%';
+        ch.className = 'q-char is-' + light.kind + (light.rest ? ' is-resting' : ' is-working');
+        ch.setAttribute('aria-label', m.name + ' · ' + (light.rest ? (light.memo || '휴식 중') : '일하는 중') + ' · 한 줄 지시하기');
+        var badge = ch.querySelector('.qc-badge');
+        if (badge) badge.textContent = light.rest ? (light.memo || '☕ 휴식 중') : '';
+      }
+      if (bb) {
+        var bx = Math.max(24, Math.min(76, pos.x));
+        bb.style.left = bx + '%';
+        bb.style.top = 'calc(' + pos.y + '% - var(--charH) - 10px)';
+        bb.className = 'q-bubble is-' + light.kind;
+        var st = bb.querySelector('.qb-state');
+        if (st) st.textContent = light.rest ? (light.kind === 'working' ? '가동 중' : '쉬는 중') : '가동 중';
+        var tx = bb.querySelector('.qb-text');
+        if (tx) tx.textContent = bubbleTextOf(m, light);
+        bb.setAttribute('aria-label', m.name + ' · ' + light.label + ' · 한 줄 지시하기');
+      }
+    });
+  }
+
+  function bubbleTextOf(m, light) {
+    if (onLeave(m)) return '잠깐 쉬는 중이에요';
+    var t = latestThreadOf(m.id);
+    if (light.kind === 'working') return '작업 중… ' + (t ? t.title : '');
+    if (t && t.messages && t.messages.length) {
+      var last = t.messages[t.messages.length - 1];
+      if (last.from === 'member' && last.text) return firstLine(last.text);
+      return t.title;
+    }
+    if (light.kind === 'off') return '아직 연결 전이에요';
+    return light.memo || '소파에서 쉬는 중';
   }
 
   function renderTeamStrip(list) {
