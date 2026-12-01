@@ -1124,13 +1124,13 @@
      배경 그림(quokka-office.webp, 1:1) 위에 책상 네 자리와 대장 자리를 % 좌표로 얹습니다.
      팀원 아바타는 3D 쿼카 얼굴로 통일하고, 사람 그림은 더 이상 쓰지 않습니다. */
   var QUOKKA_DESKS = [
-    { zone: 'tl', x: 27.5, y: 44.0, bx: 27.0, by: 26.5, face: 'pinky' },
-    { zone: 'tr', x: 72.0, y: 41.5, bx: 73.0, by: 25.0, face: 'gpt' },
-    { zone: 'bl', x: 21.5, y: 64.0, bx: 27.0, by: 47.5, face: 'claude' },
-    { zone: 'br', x: 77.5, y: 63.0, bx: 73.0, by: 47.0, face: 'gemini' }
+    { zone: 'tl', x: 26.0, y: 51.5, bx: 28.0, by: 30.0, face: 'pinky' },
+    { zone: 'tr', x: 71.0, y: 50.5, bx: 72.0, by: 28.5, face: 'gpt' },
+    { zone: 'bl', x: 19.0, y: 72.5, bx: 27.0, by: 47.0, face: 'claude' },
+    { zone: 'br', x: 83.0, y: 72.0, bx: 73.0, by: 46.5, face: 'gemini' }
   ];
   /* 가운데 회의 테이블 = 대장 자리 */
-  var CHIEF_SEAT = { x: 61.0, y: 60.5 };
+  var CHIEF_SEAT = { x: 61.0, y: 60.5, side: 'l' };
   var QUOKKA_FACE_IDS = ['pinky', 'gpt', 'claude', 'gemini'];
 
   function quokkaFace(id, isChief) {
@@ -1280,11 +1280,10 @@
   }
 
   function todayOutputs() {
-    var today = dayKey(new Date().toISOString());
     var out = [];
     visibleThreads().forEach(function (t) {
       var replies = (t.messages || []).filter(function (msg) {
-        return msg && msg.from === 'member' && dayKey(msg.at) === today && firstLine(msg.text);
+        return msg && msg.from === 'member' && firstLine(msg.text);
       });
       if (!replies.length) return;
       var last = replies[replies.length - 1];
@@ -1296,7 +1295,6 @@
     visibleTasks().forEach(function (task) {
       if (task.status !== '완료') return;
       var at = task.updatedAt || task.createdAt;
-      if (dayKey(at) !== today) return;
       out.push({
         key: 'tk:' + task.id, taskId: task.id, memberId: task.ownerId,
         title: task.title, line: firstLine(task.note) || '업무 완료 처리', at: at, status: '완료'
@@ -1306,10 +1304,28 @@
     return out;
   }
 
+  function startOfToday() {
+    var d = new Date();
+    d.setHours(0, 0, 0, 0);
+    return d.getTime();
+  }
+
+  /* 오늘 결과물 → 없으면 최근 것을 보여 줍니다(오늘 일이 없어도 서랍이 비어 보이지 않게). */
+  function outputBundle(limit) {
+    var all = todayOutputs();
+    var start = startOfToday();
+    var today = all.filter(function (o) { return new Date(o.at).getTime() >= start; });
+    if (today.length) return { list: today.slice(0, limit || 20), todayCount: today.length, recent: false };
+    var recentCut = start - 6 * 86400000;
+    var recent = all.filter(function (o) { return new Date(o.at).getTime() >= recentCut; }).slice(0, 5);
+    return { list: recent, todayCount: 0, recent: recent.length > 0 };
+  }
+
   function renderOutputs() {
-    var list = todayOutputs();
+    var bundle = outputBundle(20);
+    var list = bundle.list;
     var open = !!ui.outputsOpen;
-    if ($('outputsCount')) $('outputsCount').textContent = list.length + '건';
+    if ($('outputsCount')) $('outputsCount').textContent = bundle.todayCount + '건';
     if ($('outputsToggle')) $('outputsToggle').setAttribute('aria-expanded', open ? 'true' : 'false');
     if ($('outputsFold')) $('outputsFold').textContent = open ? '접기' : '펼치기';
     var box = $('outputsList');
@@ -1319,7 +1335,10 @@
       box.innerHTML = '<p class="op-empty">아직 오늘 올라온 결과물이 없어요. 쿼카를 눌러 한 줄 지시를 보내 보세요.</p>';
       return;
     }
-    box.innerHTML = list.map(function (o) {
+    var head = bundle.recent
+      ? '<p class="op-note">오늘은 아직 없어요 · 최근 결과물</p>'
+      : '';
+    box.innerHTML = head + list.map(function (o) {
       var m = memberById(o.memberId);
       return '<button type="button" class="op-item"'
         + (o.threadId ? ' data-othread="' + esc(o.threadId) + '"' : ' data-otask="' + esc(o.taskId) + '"') + '>'
@@ -1328,9 +1347,18 @@
         + '<span class="op-line"><b>' + esc(m ? m.name : '팀') + '</b> · ' + esc(o.title) + '</span>'
         + '<span class="op-sub">' + esc(o.line) + '</span>'
         + '</span>'
-        + '<span class="op-time">' + esc(fmtChatTime(o.at)) + '</span>'
+        + '<span class="op-time">' + esc(shortWhen(o.at)) + '</span>'
         + '</button>';
     }).join('');
+  }
+
+  function shortWhen(iso) {
+    var d = new Date(iso);
+    if (isNaN(d.getTime())) return '';
+    if (d.getTime() >= startOfToday()) return fmtChatTime(iso);
+    var diff = Math.floor((startOfToday() - d.getTime()) / 86400000);
+    if (diff === 1) return '어제';
+    return diff + '일 전';
   }
 
   /* ---------- 움직임 (✨ 움직임 ON / ⏸️ 멈춤) ----------

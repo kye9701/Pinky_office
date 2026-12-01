@@ -694,6 +694,13 @@ body {
   text-overflow: ellipsis;
 }
 .op-time { flex: 0 0 auto; font-size: 8.5px; color: #8a7385; }
+.op-note {
+  margin: 2px 0 1px;
+  padding: 0 6px;
+  font-size: 9px;
+  font-weight: 700;
+  color: var(--muted);
+}
 .op-empty {
   margin: 0;
   padding: 10px 8px 12px;
