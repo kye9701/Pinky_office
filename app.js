@@ -1196,10 +1196,10 @@
   ];
   /* 소파·라운지 자리 (% 좌표) */
   var SOFA_SLOTS = [
-    { x: 65.0, y: 46.0 },
-    { x: 77.0, y: 45.0 },
-    { x: 89.0, y: 44.5 },
-    { x: 72.0, y: 55.0 }
+    { x: 60.0, y: 46.0 },
+    { x: 75.0, y: 45.0 },
+    { x: 90.0, y: 44.5 },
+    { x: 66.0, y: 55.0 }
   ];
   /* 가운데 회의 테이블 = 대장 자리 (움직이지 않는 배지) */
   var CHIEF_SEAT = { x: 61.0, y: 60.5, side: 'l' };
@@ -1357,7 +1357,7 @@
       if (bb) {
         var bx = Math.max(22, Math.min(78, pos.x));
         /* 쉬는 쿼카는 작은 알약 말풍선을 위아래로 엇갈리게 두어 서로 가리지 않게 합니다. */
-        var lift = light.rest ? (i % 2 === 0 ? 0 : 9) : 0;
+        var lift = light.rest ? [0, 13, 26, 13][i % 4] : 0;
         bb.style.left = bx + '%';
         bb.style.top = 'calc(' + pos.y + '% - var(--charH) - 8px - ' + (light.rest ? '6px' : '0px') + ' - ' + lift + 'px)';
         bb.className = 'q-bubble is-' + light.kind + (light.rest ? ' is-rest' : '');
