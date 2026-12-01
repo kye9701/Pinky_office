@@ -684,6 +684,67 @@
     return t ? t.memberId : '';
   }
 
+  /* ---------- 핑키에게 실행 요청 (0토큰 감시자가 집어가는 업무) ---------- */
+  function shortTitle(text) {
+    var line = String(text || '').replace(/\s+/g, ' ').trim();
+    if (line.length > 40) line = line.slice(0, 40).trim() + '…';
+    return line || '실행 요청';
+  }
+
+  function localExecTask(title, note) {
+    var now = new Date().toISOString();
+    state.tasks.push({
+      id: uid('t'), title: title, ownerId: 'pinky', status: '대기',
+      note: note || '', createdAt: now, updatedAt: now, demo: false
+    });
+    save();
+    renderAll();
+  }
+
+  function requestExec(sourceTitle, note, silentButton) {
+    var title = '[실행요청] ' + shortTitle(sourceTitle);
+    var body = String(note || sourceTitle || '');
+    if (!apiConfigured()) {
+      localExecTask(title, body);
+      toast('실시간 DB가 연결되지 않아 이 브라우저에만 남겼어요. 설정에서 DB를 연결해 주세요.');
+      return;
+    }
+    toast('핑키에게 실행 요청을 보냈어요! 곧 자동으로 처리됩니다.');
+    apiRequest('add_task', { title: title, ownerId: 'pinky', status: '대기', note: body })
+      .then(function (data) {
+        if (!data || data.ok !== true) throw new Error((data && (data.error || data.message)) || '저장 실패');
+        if (data.task) {
+          state.tasks = state.tasks.filter(function (t) { return t.demo; }).concat([data.task]);
+          save(false);
+          renderAll();
+        } else {
+          pullFromServer(true);
+        }
+      })
+      .catch(function () {
+        localExecTask(title, body);
+        toast('DB에 바로 못 보냈어요. 이 브라우저에 실행 요청을 남겨 뒀어요.');
+      });
+  }
+
+  function findThread(id) {
+    for (var i = 0; i < state.threads.length; i++) if (state.threads[i].id === id) return state.threads[i];
+    return null;
+  }
+
+  function requestExecFromMessage(threadId, msgId) {
+    var t = findThread(threadId);
+    var msg = null;
+    if (t) (t.messages || []).forEach(function (mm) { if (mm.id === msgId) msg = mm; });
+    var text = msg && msg.text ? msg.text : '';
+    requestExec(t ? t.title : text, text || (t ? t.title : ''));
+  }
+
+  function runBtnHtml(threadId, msgId, label) {
+    return '<button type="button" class="run-btn" data-run-thread="' + esc(threadId) + '" data-run-msg="' + esc(msgId) + '">'
+      + '🚀 ' + (label || '핑키에게 실행 요청') + '</button>';
+  }
+
   /* ---------- 토스트 ---------- */
   var toastTimer = null;
   function toast(message) {
@@ -1362,7 +1423,7 @@
       var last = replies[replies.length - 1];
       out.push({
         key: 'th:' + t.id, threadId: t.id, memberId: msgAuthorId(t, last),
-        title: t.title, line: firstLine(last.text), at: last.at, status: t.status
+        title: t.title, line: firstLine(last.text), full: last.text || '', at: last.at, status: t.status
       });
     });
     visibleTasks().forEach(function (task) {
@@ -1370,7 +1431,7 @@
       var at = task.updatedAt || task.createdAt;
       out.push({
         key: 'tk:' + task.id, taskId: task.id, memberId: task.ownerId,
-        title: task.title, line: firstLine(task.note) || '업무 완료 처리', at: at, status: '완료'
+        title: task.title, line: firstLine(task.note) || '업무 완료 처리', full: task.note || task.title, at: at, status: '완료'
       });
     });
     out.sort(function (a, b) { return new Date(b.at).getTime() - new Date(a.at).getTime(); });
@@ -1413,7 +1474,8 @@
       : '';
     box.innerHTML = head + list.map(function (o) {
       var m = memberById(o.memberId);
-      return '<button type="button" class="op-item"'
+      return '<div class="op-item">'
+        + '<button type="button" class="op-main"'
         + (o.threadId ? ' data-othread="' + esc(o.threadId) + '"' : ' data-otask="' + esc(o.taskId) + '"') + '>'
         + '<span class="op-ava" aria-hidden="true">' + faceImg(m) + '</span>'
         + '<span class="op-body">'
@@ -1421,7 +1483,9 @@
         + '<span class="op-sub">' + esc(o.line) + '</span>'
         + '</span>'
         + '<span class="op-time">' + esc(shortWhen(o.at)) + '</span>'
-        + '</button>';
+        + '</button>'
+        + '<button type="button" class="op-run" data-run-title="' + esc(o.title) + '" data-run-note="' + esc(o.full || o.line) + '" aria-label="핑키에게 실행 요청">🚀</button>'
+        + '</div>';
     }).join('');
   }
 
@@ -1589,6 +1653,7 @@
       + '<div class="b-main">'
       + '<div class="b-who"><span class="b-name">' + esc(memberName(authorId)) + '</span>' + leaveChip + src + '</div>'
       + '<div class="bubble b-ai">' + bubbleInner(msg) + '</div>'
+      + '<div class="b-act">' + runBtnHtml(t.id, msg.id) + '</div>'
       + '<div class="b-time">' + esc(fmtChatTime(msg.at)) + '</div>'
       + '</div>'
       + '</div>';
@@ -1934,6 +1999,7 @@
         + '  <div class="msg-col">'
         + '    <span class="msg-who">' + esc(memberName(authorId)) + (via ? ' <span class="src-badge' + (isGroq ? ' is-groq' : '') + '">' + esc(via) + '</span>' : '') + '</span>'
         + '    <div class="msg-bubble">' + bubbleInner(msg) + '</div>'
+        + '    <div class="b-act">' + runBtnHtml(thread.id, msg.id) + '</div>'
         + '    <span class="msg-meta">' + esc(fmtChatTime(msg.at)) + '</span>'
         + '  </div>'
         + '</div>';
@@ -2331,6 +2397,12 @@
     }
     if ($('outputsList')) {
       $('outputsList').addEventListener('click', function (e) {
+        var run = e.target.closest('[data-run-note]');
+        if (run) {
+          e.preventDefault();
+          requestExec(run.getAttribute('data-run-title'), run.getAttribute('data-run-note'));
+          return;
+        }
         var item = e.target.closest('[data-othread], [data-otask]');
         if (!item) return;
         var tid = item.getAttribute('data-othread');
@@ -2446,6 +2518,12 @@
     // 단톡방: 말풍선 · 티켓 바
     if ($('chatStream')) {
       $('chatStream').addEventListener('click', function (e) {
+        var run = e.target.closest('[data-run-thread]');
+        if (run) {
+          e.preventDefault();
+          requestExecFromMessage(run.getAttribute('data-run-thread'), run.getAttribute('data-run-msg'));
+          return;
+        }
         var reply = e.target.closest('[data-reply]');
         if (reply) {
           ui.replyTarget = reply.getAttribute('data-reply');
@@ -2537,6 +2615,16 @@
       var btn = e.target.closest('button[data-status]');
       if (btn) setThreadStatus(btn.getAttribute('data-status'));
     });
+
+    // 회의실: AI 답글에 실행 요청
+    if ($('threadMessages')) {
+      $('threadMessages').addEventListener('click', function (e) {
+        var run = e.target.closest('[data-run-thread]');
+        if (!run) return;
+        e.preventDefault();
+        requestExecFromMessage(run.getAttribute('data-run-thread'), run.getAttribute('data-run-msg'));
+      });
+    }
 
     // 회의실: 답글
     $('replyForm').addEventListener('submit', function (e) {
