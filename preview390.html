@@ -13,7 +13,9 @@
 <iframe class="frame" id="f" title="핑키오피스 390 미리보기"></iframe>
 <script>
   /* 스냅숏이 너무 커지지 않게 잠깐 뒤에 불러옵니다. */
-  setTimeout(function () { document.getElementById('f').src = './index.html?preview=390'; }, 2600);
+  setTimeout(function () {
+    document.getElementById('f').src = './index.html?preview=390&t=' + Date.now();
+  }, 2600);
 </script>
 </body>
 </html>
