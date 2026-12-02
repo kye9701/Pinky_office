@@ -278,7 +278,7 @@ body {
     inset 0 0 0 1px rgba(255, 224, 200, 0.18);
   -webkit-tap-highlight-color: transparent;
   isolation: isolate;
-  --charH: 42px;
+  --charH: 54px;
 }
 .quokka-room .qr-bg {
   position: absolute;
@@ -299,8 +299,10 @@ body {
   z-index: 1;
 }
 
-.bubble-layer { position: absolute; inset: 0; z-index: 3; }
-.seat-layer { position: absolute; inset: 0; z-index: 4; }
+.bubble-layer { position: absolute; inset: 0; z-index: 5; pointer-events: none; }
+.q-bubble { pointer-events: auto; }
+.seat-layer { position: absolute; inset: 0; z-index: 4; pointer-events: none; }
+.q-char, .q-chief-pin { pointer-events: auto; }
 
 .qr-hint {
   position: absolute;
@@ -323,17 +325,19 @@ body {
 }
 
 /* ---------- 살아 있는 쿼카 캐릭터 ----------
-   팀원 한 명당 캐릭터 하나. 일하면 책상, 쉬면 소파로 부드럽게 이동합니다. */
+   팀원 한 명당 전신 3D 쿼카 하나. 동그란 배지 없이 투명 PNG 그대로 바닥에 서고,
+   일하면 책상, 쉬면 소파 앞으로 부드럽게 이동합니다. */
 .q-char {
   position: absolute;
   left: 50%;
   top: 50%;
-  width: var(--charH, 44px);
+  width: calc(var(--charH, 44px) * 0.92);
   height: var(--charH, 44px);
   padding: 0;
   font-family: inherit;
   background: none;
   border: 0;
+  overflow: visible;
   cursor: pointer;
   z-index: 3;
   transform: translate(-50%, -100%);
@@ -341,143 +345,133 @@ body {
   -webkit-tap-highlight-color: transparent;
 }
 .q-char:hover, .q-char:focus-visible { z-index: 9; outline: none; }
-.q-char:hover .qc-img, .q-char:focus-visible .qc-img { transform: scale(1.06); }
+.q-char:hover .qc-img, .q-char:focus-visible .qc-img { filter: drop-shadow(0 3px 4px rgba(20, 8, 2, 0.5)) brightness(1.04); }
 .qc-img {
+  position: absolute;
+  inset: 0;
   width: 100%;
   height: 100%;
-  border-radius: 50%;
-  object-fit: cover;
+  object-fit: contain;
+  object-position: 50% 100%;
   display: block;
-  background: #fff3e6;
-  box-shadow: 0 0 0 2px var(--ring, #ff6f93), 0 5px 12px rgba(24, 10, 3, 0.45);
-  transition: transform 0.18s ease;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+  filter: drop-shadow(0 2px 2.5px rgba(20, 8, 2, 0.38));
+  transition: opacity 0.32s ease, filter 0.18s ease;
+  pointer-events: none;
+  -webkit-user-drag: none;
 }
+/* 일할 때는 서 있는 그림, 쉴 때는 앉은 그림으로 조용히 바뀝니다 */
+.qc-img.qc-pose-rest { opacity: 0; }
+.q-char.is-resting .qc-img.qc-pose-work { opacity: 0; }
+.q-char.is-resting .qc-img.qc-pose-rest { opacity: 1; }
 .qc-shadow {
   position: absolute;
   left: 50%;
-  bottom: -7%;
-  width: 74%;
-  height: 14%;
+  bottom: -3%;
+  width: 68%;
+  height: 13%;
   transform: translateX(-50%);
   border-radius: 50%;
-  background: radial-gradient(50% 50% at 50% 50%, rgba(22, 9, 2, 0.42) 0%, rgba(22, 9, 2, 0) 100%);
+  background: radial-gradient(50% 50% at 50% 50%, rgba(18, 7, 1, 0.5) 0%, rgba(18, 7, 1, 0) 100%);
   pointer-events: none;
 }
-.q-char.is-resting { width: calc(var(--charH, 44px) * 0.86); height: calc(var(--charH, 44px) * 0.86); }
-.q-char.is-off .qc-img { filter: grayscale(0.8) brightness(0.98); }
-.q-char.is-leave .qc-img { filter: grayscale(0.45); opacity: 0.9; }
+.q-char.is-off .qc-img { filter: grayscale(0.85) brightness(0.96) drop-shadow(0 2px 2.5px rgba(20, 8, 2, 0.38)); }
+.q-char.is-leave .qc-img { filter: grayscale(0.5) opacity(0.9); }
+.q-char.is-resting .qc-shadow { width: 78%; }
 
-/* 상태 불빛: 캐릭터 오른쪽 아래 작은 등 */
-.qc-light,
-.qs-light {
-  position: absolute;
-  right: -1px;
-  bottom: 1px;
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: #e0b46a;
-  box-shadow: 0 0 0 1.5px #fff8ee;
-}
-.is-working > .qc-light,
-.is-working > .ts-ava .qs-light { background: #22c55e; animation: qLight 1.6s ease-in-out infinite; }
-.is-wait > .qc-light,
-.is-wait > .ts-ava .qs-light { background: #ffb020; animation: qLightAmber 1.15s ease-in-out infinite; }
-.is-done > .qc-light,
-.is-done > .ts-ava .qs-light { background: #38bdf8; }
-.is-chief > .qc-light { background: #ffd45e; box-shadow: 0 0 0 1.5px #fff8ee, 0 0 6px rgba(255, 212, 94, 0.7); }
-.is-off > .qc-light,
-.is-off > .ts-ava .qs-light { background: #b6a597; }
-.is-leave > .qc-light,
-.is-leave > .ts-ava .qs-light { display: none; }
-.is-idle > .qc-light,
-.is-idle > .ts-ava .qs-light { background: #e0b46a; }
-
-@keyframes qLight {
-  0%, 100% { box-shadow: 0 0 0 1.5px #fff8ee, 0 0 0 0 rgba(34, 197, 94, 0.5); }
-  50% { box-shadow: 0 0 0 1.5px #fff8ee, 0 0 0 3.5px rgba(34, 197, 94, 0.34); }
-}
-@keyframes qLightAmber {
-  0%, 100% { box-shadow: 0 0 0 1.5px #fff8ee, 0 0 0 0 rgba(255, 176, 32, 0.6); }
-  50% { box-shadow: 0 0 0 1.5px #fff8ee, 0 0 0 4px rgba(255, 176, 32, 0.4); }
-}
-
-/* 쉬는 중 배지 (☕ / 💤) */
-.qc-badge {
+/* 발밑 이름표 — 캐릭터를 가리지 않고 바닥에 작게 */
+.qc-name {
   position: absolute;
   left: 50%;
-  bottom: -8px;
+  bottom: -9px;
   transform: translateX(-50%);
-  padding: 1px 5px;
-  font-size: 7.5px;
+  padding: 0;
+  max-width: 150%;
+  font-size: 6.9px;
   font-weight: 800;
-  letter-spacing: -0.3px;
-  line-height: 1.35;
+  letter-spacing: -0.2px;
+  line-height: 1.3;
   white-space: nowrap;
-  color: #4a3117;
-  background: rgba(255, 251, 242, 0.95);
-  border-radius: 999px;
-  box-shadow: 0 2px 5px rgba(20, 8, 2, 0.3);
-  display: none;
+  color: #fff8f0;
+  background: none;
+  text-shadow: 0 1px 2px rgba(24, 10, 3, 0.95), 0 0 4px rgba(24, 10, 3, 0.75);
   pointer-events: none;
 }
-.q-char.is-resting .qc-badge { display: block; }
+.is-chief .qc-name, .q-chief-pin .qc-name { color: #ffe9a8; }
 
-/* 대장 자리 (움직이지 않는 배지) */
+/* 상태 불빛: 이름표 앞 작은 점 (캐릭터를 가리지 않습니다) */
+.qc-name, .qs-name { display: inline-flex; align-items: center; gap: 3px; }
+.qc-dot,
+.qs-light {
+  flex: 0 0 auto;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: #e0b46a;
+  box-shadow: 0 0 0 0.6px rgba(255, 248, 238, 0.7);
+}
+.is-working .qc-dot,
+.is-working > .ts-ava .qs-light { background: #22c55e; animation: qDot 1.6s ease-in-out infinite; }
+.is-wait .qc-dot,
+.is-wait > .ts-ava .qs-light { background: #ffb020; animation: qDotAmber 1.15s ease-in-out infinite; }
+.is-done .qc-dot,
+.is-done > .ts-ava .qs-light { background: #38bdf8; }
+.is-chief .qc-dot { background: #ffd45e; box-shadow: 0 0 4px rgba(255, 212, 94, 0.8); }
+.is-off .qc-dot,
+.is-off > .ts-ava .qs-light { background: #b6a597; }
+.is-leave .qc-dot,
+.is-leave > .ts-ava .qs-light { display: none; }
+.is-idle .qc-dot,
+.is-idle > .ts-ava .qs-light { background: #e0b46a; }
+
+@keyframes qDot {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.45; }
+}
+@keyframes qDotAmber {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.3; }
+}
+
+/* 대장 자리 (회의 테이블 옆, 움직이지 않음) */
 .q-chief-pin {
   position: absolute;
   left: calc(var(--x, 61) * 1%);
   top: calc(var(--y, 60.5) * 1%);
-  width: calc(var(--charH, 44px) * 0.78);
-  height: calc(var(--charH, 44px) * 0.78);
+  width: calc(var(--charH, 44px) * 0.92);
+  height: calc(var(--charH, 44px) * 0.92);
   padding: 0;
   background: none;
   border: 0;
+  overflow: visible;
   cursor: pointer;
   transform: translate(-50%, -100%);
   z-index: 3;
 }
-.q-chief-pin .qc-img {
-  box-shadow: 0 0 0 2px #ffd45e, 0 5px 12px rgba(24, 10, 3, 0.45);
-}
-.qs-name {
+.q-chief-pin:hover, .q-chief-pin:focus-visible { outline: none; z-index: 9; }
+.q-chief-pin .qs-name {
   position: absolute;
-  top: 52%;
-  left: calc(100% + 2px);
-  transform: translateY(-50%);
-  padding: 0.5px 3px 1px;
-  font-size: 7.2px;
+  left: 50%;
+  bottom: -9px;
+  transform: translateX(-50%);
+  padding: 0;
+  font-size: 6.9px;
   font-weight: 800;
-  letter-spacing: -0.3px;
-  line-height: 1.25;
+  letter-spacing: -0.2px;
+  line-height: 1.3;
   white-space: nowrap;
-  color: #5a3d05;
-  background: rgba(255, 247, 220, 0.92);
-  border-radius: 4px;
-  box-shadow: 0 1px 2px rgba(60, 34, 14, 0.28);
-}
-
-/* 라운지 표시 */
-.q-floor-label {
-  position: absolute;
-  left: 77%;
-  top: 51.5%;
-  transform: translate(-50%, -50%);
-  padding: 1px 6px;
-  font-size: 7.5px;
-  font-weight: 800;
-  color: #6b4a33;
-  background: rgba(255, 250, 240, 0.8);
-  border-radius: 999px;
-  box-shadow: 0 1px 3px rgba(30, 12, 4, 0.28);
+  color: #ffe9a8;
+  background: none;
+  text-shadow: 0 1px 2px rgba(24, 10, 3, 0.95), 0 0 4px rgba(24, 10, 3, 0.75);
   pointer-events: none;
-  z-index: 2;
 }
 
 /* 움직임: 일할 때는 자판 두드리듯 까딱까딱, 쉴 때는 천천히 기웃기웃 */
-.quokka-room:not(.is-motion-off) .q-char.is-working .qc-img { animation: quokkaWork 0.95s ease-in-out infinite; }
-.quokka-room:not(.is-motion-off) .q-char.is-resting .qc-img { animation: quokkaRest 4.8s ease-in-out infinite; }
-.quokka-room:not(.is-motion-off) .q-char.is-working .qc-badge { animation: none; }
+.quokka-room:not(.is-motion-off) .q-char.is-working .qc-pose-work { animation: quokkaWork 0.95s ease-in-out infinite; }
+.quokka-room:not(.is-motion-off) .q-char.is-resting .qc-pose-rest { animation: quokkaRest 4.8s ease-in-out infinite; }
 .quokka-room.is-motion-off .qc-img { animation: none !important; }
 
 @keyframes quokkaWork {
@@ -498,7 +492,7 @@ body {
   top: 40%;
   transform: translate(-50%, -100%);
   transition: left 0.9s cubic-bezier(0.4, 0.08, 0.2, 1), top 0.9s cubic-bezier(0.4, 0.08, 0.2, 1);
-  width: min(45%, 150px);
+  width: min(40%, 140px);
   display: block;
   padding: 4px 6px 5px;
   font-family: inherit;
@@ -550,14 +544,13 @@ body {
 .qb-head { display: flex; align-items: center; gap: 3px; min-width: 0; }
 .qb-ava {
   flex: 0 0 auto;
-  width: 14px;
-  height: 14px;
-  border-radius: 50%;
-  overflow: hidden;
-  box-shadow: 0 0 0 1.2px var(--ring, #ff6f93);
-  background: #fff;
+  width: 15px;
+  height: 15px;
+  border-radius: 0;
+  overflow: visible;
+  background: none;
 }
-.qb-ava img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.qb-ava img { width: 100%; height: 100%; object-fit: contain; display: block; filter: drop-shadow(0 1px 1px rgba(20, 8, 2, 0.35)); }
 .qb-name {
   font-size: 9px;
   font-weight: 800;
@@ -673,13 +666,12 @@ body {
 .ts-chip:active { transform: scale(0.97); }
 .ts-ava {
   position: relative;
-  width: 17px;
-  height: 17px;
-  border-radius: 50%;
+  width: 18px;
+  height: 18px;
+  border-radius: 0;
   overflow: visible;
-  box-shadow: 0 0 0 1.3px var(--ring, #ff6f93);
 }
-.ts-ava img { width: 100%; height: 100%; border-radius: 50%; object-fit: cover; display: block; }
+.ts-ava img { width: 100%; height: 100%; border-radius: 0; object-fit: contain; display: block; filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.4)); }
 .ts-chip.is-off .ts-ava img { filter: grayscale(0.75); }
 .ts-chip.is-leave .ts-ava img { filter: grayscale(0.45); opacity: 0.85; }
 .ts-name { white-space: nowrap; }
@@ -2080,7 +2072,7 @@ code {
 
 /* ---------- 넓은 화면 ---------- */
 @media (min-width: 380px) {
-  .quokka-room { --charH: 46px; }
+  .quokka-room { --charH: 58px; }
   .qs-name { font-size: 7.8px; }
   .q-bubble { width: min(45%, 168px); }
   .qb-name { font-size: 9.4px; }
@@ -2093,7 +2085,7 @@ code {
   .top-room-meta { display: block; font-size: 9.5px; color: var(--muted); }
   .office-title .ob-ver { display: inline; font-size: 9px; color: #7d6877; }
   .n-hint { display: inline; }
-  .quokka-room { --charH: 52px; }
+  .quokka-room { --charH: 66px; }
   .qs-name { font-size: 8.4px; }
   .q-bubble { width: min(43%, 196px); padding: 5px 8px 6px; border-radius: 11px; }
   .qb-ava { width: 15px; height: 15px; }
@@ -2112,11 +2104,9 @@ code {
 @media (min-width: 760px) {
   .app { padding: 0 18px calc(160px + env(safe-area-inset-bottom)); }
   .quokka-room { max-width: 600px; margin: 0 auto; }
-  .quokka-room { --charH: 66px; }
-  .qc-light, .qs-light { width: 10px; height: 10px; }
-  .qc-badge { font-size: 9px; bottom: -10px; }
-  .q-floor-label { font-size: 9px; }
-  .qs-name { font-size: 10px; padding: 1px 5px 2px; left: calc(100% + 4px); }
+  .quokka-room { --charH: 82px; }
+  .qs-light, .qc-dot { width: 5px; height: 5px; }
+  .qs-name { font-size: 8.4px; }
   .q-bubble { width: min(41%, 232px); padding: 7px 10px 8px; border-radius: 13px; }
   .qb-ava { width: 18px; height: 18px; }
   .qb-name { font-size: 12px; }
