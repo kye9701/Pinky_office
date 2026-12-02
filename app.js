@@ -1205,7 +1205,7 @@
   var CHIEF_SEAT = { x: 65.0, y: 64.0, side: 'r' };
 
   /* 캐릭터 그림 판: 서 있을 때(일)·앉았을 때(휴식)·얼굴(작은 아바타) */
-  var QUOKKA_VER = '20261202q';
+  var QUOKKA_VER = '20261202r';
 
   function quokkaName(id, isChief) {
     if (isChief) return 'chief';
@@ -1222,9 +1222,11 @@
     return 'quokka/' + n + (pose === 'sit' ? '_sit' : '') + '.webp?v=' + QUOKKA_VER;
   }
 
-  function faceImg(m, cls, pose) {
+  /* 사무실 캐릭터는 화면 맨 위에 바로 보이므로 즉시 불러옵니다(지연 로딩이 걸리면 몇 초간 빈자리로 남습니다).
+     말풍선·팀 칩의 작은 얼굴만 지연 로딩합니다. */
+  function faceImg(m, cls, pose, lazy) {
     return '<img class="' + (cls || '') + '" src="./' + quokkaFace(m && m.id, m && m.isChief, pose)
-      + '" alt="" loading="lazy" decoding="async" />';
+      + '" alt=""' + (lazy === false ? '' : ' loading="lazy"') + ' decoding="async" />';
   }
 
   /* ---------- 상태 불빛 ----------
@@ -1300,8 +1302,8 @@
     return '<button type="button" class="q-char" data-seat="' + esc(m.id) + '" data-slot="' + i + '"'
       + ' style="--ring:' + ringOf(m.id) + '" title="' + esc(m.name) + '">'
       + '<span class="qc-shadow" aria-hidden="true"></span>'
-      + faceImg(m, 'qc-img qc-pose-work')
-      + faceImg(m, 'qc-img qc-pose-rest', 'sit')
+      + faceImg(m, 'qc-img qc-pose-work', '', false)
+      + faceImg(m, 'qc-img qc-pose-rest', 'sit', false)
       + '<span class="qc-name"><i class="qc-dot" aria-hidden="true"></i>' + esc(m.name) + '</span>'
       + '</button>';
   }
@@ -1310,7 +1312,7 @@
     return '<button type="button" class="q-chief-pin is-chief" data-seat="' + esc(m.id) + '"'
       + ' style="--ring:' + ringOf(m.id) + ';--x:' + CHIEF_SEAT.x + ';--y:' + CHIEF_SEAT.y + '"'
       + ' aria-label="' + esc(m.name + ' · 대장 자리') + '" title="' + esc(m.name + ' · 대장') + '">'
-      + faceImg(m, 'qc-img')
+      + faceImg(m, 'qc-img', '', false)
       + '<span class="qs-name"><i class="qc-dot" aria-hidden="true"></i>👑 ' + esc(m.name) + '</span>'
       + '</button>';
   }
@@ -1517,7 +1519,7 @@
       return '<div class="op-item">'
         + '<button type="button" class="op-main"'
         + (o.threadId ? ' data-othread="' + esc(o.threadId) + '"' : ' data-otask="' + esc(o.taskId) + '"') + '>'
-        + '<span class="op-ava" aria-hidden="true">' + faceImg(m) + '</span>'
+        + '<span class="op-ava" aria-hidden="true">' + faceImg(m, '', 'face') + '</span>'
         + '<span class="op-body">'
         + '<span class="op-line"><b>' + esc(m ? m.name : '팀') + '</b> · ' + esc(o.title) + '</span>'
         + '<span class="op-sub">' + esc(o.line) + '</span>'
@@ -1608,7 +1610,7 @@
       return ''
         + '<article class="' + cls + '">'
         + '  <div class="tc-head">'
-        + '    <div class="tc-avatar" style="--ring:' + ringOf(m.id) + '" aria-hidden="true">' + faceImg(m) + '</div>'
+        + '    <div class="tc-avatar" style="--ring:' + ringOf(m.id) + '" aria-hidden="true">' + faceImg(m, '', 'face') + '</div>'
         + '    <div class="tc-id">'
         + '      <div class="tc-name">' + esc(m.name) + '</div>'
         + '      <div class="tc-role">' + esc(m.role) + '</div>'
@@ -1689,7 +1691,7 @@
     var authorId = msgAuthorId(t, msg);
     var leaveChip = onLeaveId(authorId) ? ' <span class="leave-chip">💤 휴직</span>' : '';
     return '<div class="bubble-row is-member">'
-      + '<div class="b-ava' + (onLeaveId(authorId) ? ' is-away' : '') + '" style="--ring:' + ringOf(authorId) + '" aria-hidden="true">' + faceImg(memberById(authorId)) + '</div>'
+      + '<div class="b-ava' + (onLeaveId(authorId) ? ' is-away' : '') + '" style="--ring:' + ringOf(authorId) + '" aria-hidden="true">' + faceImg(memberById(authorId), '', 'face') + '</div>'
       + '<div class="b-main">'
       + '<div class="b-who"><span class="b-name">' + esc(memberName(authorId)) + '</span>' + leaveChip + src + '</div>'
       + '<div class="bubble b-ai">' + bubbleInner(msg) + '</div>'
@@ -2035,7 +2037,7 @@
       var authorId = msgAuthorId(thread, msg);
       var isGroq = via.indexOf('⚡') === 0;
       return '<div class="msg msg-member">'
-        + '  <span class="msg-ava" style="--ring:' + ringOf(authorId) + '" aria-hidden="true">' + faceImg(memberById(authorId)) + '</span>'
+        + '  <span class="msg-ava" style="--ring:' + ringOf(authorId) + '" aria-hidden="true">' + faceImg(memberById(authorId), '', 'face') + '</span>'
         + '  <div class="msg-col">'
         + '    <span class="msg-who">' + esc(memberName(authorId)) + (via ? ' <span class="src-badge' + (isGroq ? ' is-groq' : '') + '">' + esc(via) + '</span>' : '') + '</span>'
         + '    <div class="msg-bubble">' + bubbleInner(msg) + '</div>'
@@ -2158,7 +2160,7 @@
     var t = latestThreadOf(m.id);
     ui.quickThread = t ? t.id : null;
 
-    $('quickAva').innerHTML = faceImg(m);
+    $('quickAva').innerHTML = faceImg(m, '', 'face');
     $('quickAva').style.setProperty('--ring', ringOf(m.id));
     $('quickName').textContent = m.name;
     $('quickRole').textContent = m.role || '';
@@ -2229,7 +2231,7 @@
     $('seatMeta').textContent = onLeave(m)
       ? '휴직 중 · 복직을 누를 때까지 단톡방 답변을 받지 않아요'
       : (isConnected(m) ? '연결됨 · 단톡방에서 바로 답해요' : '미연결 · 연결 문구를 복사해 초대하세요');
-    $('seatEmoji').innerHTML = faceImg(m);
+    $('seatEmoji').innerHTML = faceImg(m, '', 'face');
     $('seatEmoji').style.setProperty('--ring', ringOf(m.id));
     $('seatName').textContent = m.name;
     $('seatRole').textContent = m.role || '';
