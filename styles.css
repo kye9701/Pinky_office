@@ -117,7 +117,7 @@ body {
 
 .top-room { display: none; }
 
-.pill-row { display: flex; align-items: center; gap: 6px; margin-left: auto; }
+.pill-row { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 6px; margin-left: auto; max-width: 100%; }
 
 .pill {
   display: inline-flex;
@@ -144,6 +144,20 @@ body {
 .pill-demo[aria-pressed="false"] { color: var(--muted); }
 .pill-demo[aria-pressed="false"] .dot { background: var(--gray); box-shadow: 0 0 0 3px rgba(148, 163, 184, 0.12); }
 .pill-sm { padding: 5px 9px; font-size: 10.5px; }
+
+/* 상단 AI 중계 보드 버튼 (board.html) */
+.pill-board {
+  padding: 7px 12px;
+  font-weight: 800;
+  letter-spacing: -0.1px;
+  color: #23101a;
+  text-decoration: none;
+  background: linear-gradient(135deg, #ff9ab8 0%, #ff6f93 48%, #ff8a5c 100%);
+  border-color: rgba(255, 255, 255, 0.22);
+  box-shadow: 0 6px 16px rgba(255, 95, 126, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.35);
+}
+.pill-board:hover { filter: brightness(1.05); }
+.pill-board:focus-visible { outline: 2px solid var(--pink-soft); outline-offset: 2px; }
 
 /* ---------- DB 미연결 경고 배너 ---------- */
 .db-warn {
@@ -2071,6 +2085,12 @@ code {
 .quick-link:last-child { margin-left: auto; }
 
 /* ---------- 넓은 화면 ---------- */
+@media (max-width: 379px) {
+  .pill-row { gap: 5px; }
+  .pill-row .pill { padding: 6px 8px; font-size: 10.5px; }
+  .pill-row .pill-board { padding: 6px 9px; }
+}
+
 @media (min-width: 380px) {
   .quokka-room { --charH: 58px; }
   .qs-name { font-size: 7.8px; }
