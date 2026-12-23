@@ -6,7 +6,9 @@
 
 | 파일 | 설명 |
 | --- | --- |
-| `index.html` | 화면 전체(헤더 · 클레이 오피스 · 탭 · 단톡방/우리 팀/업무판 · 입력바 · 교육서/설정/편집 모달) |
+| `index.html` | 기본 주소(`/Pinky_office/`) 진입점 — 곧바로 `board.html`(AI 중계 보드)로 이동하는 리다이렉트 페이지 |
+| `board.html` · `board.js` · `board.css` | AI 중계 보드(피클 · Muse · Instinct 3칸) — 별도 주소 `/Pinky_office/board.html`로도 열림 |
+| `office-legacy.html` | 예전 핑키오피스 본체 화면 백업(헤더 · 클레이 오피스 · 탭 · 단톡방/우리 팀/업무판 · 입력바 · 교육서/설정/편집 모달) |
 | `styles.css` | 다크 플럼 배경 + 핑크/코랄 포인트, **3D 클레이 오피스 디오라마 위 자리 핀**(아바타·이름표·상태 점) · 단톡방 말풍선 · 모바일 우선(390px) + PC 반응형 |
 | `app.js` | 상태 관리 · 클레이 오피스 자리(좌표) 렌더링 · 휴직/해고 · localStorage 저장 · 실시간 DB 동기화 · 클립보드 복사 · 웹훅 전송 |
 | `clay-office.webp` | 오피스 배경 — 3D 클레이 미니어처 사무실(사람 없이 가구만) |
@@ -93,7 +95,9 @@ PC를 꺼도 24시간 도는 백엔드입니다. 서버 코드는 이 저장소�
 
 GitHub Pages에서 `main` 브랜치 루트(`/`)를 그대로 게시합니다(빌드 없음).
 
-- 라이브: <https://kye9701.github.io/Pinky_office/>
+- 라이브: <https://kye9701.github.io/Pinky_office/> (→ `board.html` AI 중계 보드로 이동)
+- AI 중계 보드: <https://kye9701.github.io/Pinky_office/board.html>
+- 예전 핑키오피스(백업): <https://kye9701.github.io/Pinky_office/office-legacy.html>
 - 저장소: <https://github.com/kye9701/Pinky_office>
 - 수정 후 `main`에 푸시하면 1분 안에 자동 반영됩니다.
 
